@@ -527,6 +527,9 @@ function procCar(color = 0xe53935) {            // instant fallback car (never w
   g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g;
 }
 const flips = JSON.parse(localStorage.getItem('carFlip') || '{}');   // per-car 180-degree flip (key V)
+// "transmission" glass makes three.js draw the whole world a second time every frame, just to show it through one window:
+// plain see-through paint looks the same from the road and costs nothing
+function tintedGlass(m) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, m.color.getHex() ? 0.8 : 0.6); m.depthWrite = false; }
 // normalise a loaded glTF: longest horizontal axis -> +z, scale to real length, wheels on the ground
 function normalizeModel(scene3, def, flip) {
   const inner = new THREE.Group(), outer = new THREE.Group(); inner.add(scene3); outer.add(inner);
@@ -541,7 +544,7 @@ function normalizeModel(scene3, def, flip) {
     if (isFinite(mn)) inner.position.y -= mn - (def.lift || 0);
   }
   outer.rotation.y = (def.yaw || 0) + (flip ? Math.PI : 0);
-  outer.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = true; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m && envTex && m.isMeshStandardMaterial) { m.envMap = envTex; m.envMapIntensity = 0.9; } }); } });
+  outer.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = true; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m?.transmission > 0) tintedGlass(m); if (m && envTex && m.isMeshStandardMaterial) { m.envMap = envTex; m.envMapIntensity = 0.9; } }); } });
   return outer;
 }
 // ---- car rig: wheels become spin/steer pivots (found by geometry: small, low, outboard parts), plus glow sprites for tail / reverse / head lights
