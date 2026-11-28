@@ -2,7 +2,7 @@
 // Pure 2D canvas drawn from the shared world data. Every DOM access is guarded.
 import * as W from './world.js';
 import { SPEED_TRAPS, DRIFT_ZONES, RACES } from './catalog.js';
-import { buildGraph, findRoute, guide, TURN_TEXT } from './nav.js';
+import { buildGraph, findRoute, guide, remainder, TURN_TEXT } from './nav.js';
 const $ = id => document.getElementById(id);
 const B = W.BOUNDS, BW = B.x1 - B.x0, BH = B.z1 - B.z0, S = 0.36;          // base picture: px per metre
 
@@ -50,9 +50,21 @@ function drawBase() {
   g.fillStyle = '#5a6072'; g.beginPath(); g.arc(X(W.PLAZA.x), Z(W.PLAZA.z), W.PLAZA.r * S, 0, 7); g.fill();
   const A = W.AIRFIELD; g.fillRect(X(A.x0), Z(A.z0), (A.x1 - A.x0) * S, (A.z1 - A.z0) * S);
   for (const [key, [x, z, r]] of Object.entries(W.ROUNDABOUTS)) { void key; g.fillStyle = '#5d9a4c'; g.beginPath(); g.arc(X(x), Z(z), (r - 7) * S, 0, 7); g.fill(); }
-  const mini = document.createElement('canvas'); mini.width = w; mini.height = h; const m = mini.getContext('2d'); m.drawImage(cv, 0, 0);
-  m.setTransform(S, 0, 0, S, -B.x0 * S, -B.z0 * S); drawRoads(m, S, 1);
-  return { terrain: cv, mini };
+  return { terrain: cv, mini: drawFlat(hs, hw, cell) };
+}
+// the minimap's ground: calm flat colours (water, land, green, sand, snow, built-up), roads are stroked on top as vectors
+function drawFlat(hs, hw, cell) {
+  const k = 0.2, w = Math.round(BW * k), h = Math.round(BH * k), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+  let c = [0, 0, 0];
+  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+    const x = B.x0 + px / k, z = B.z0 + py / k, o = (py * w + px) * 4;
+    if (px % 2 === 0) { const i = Math.min(hw - 2, Math.round((x - B.x0) * S / cell)), j = Math.round((z - B.z0) * S / cell), hh = hs[i + j * hw] || 0, dist = W.districtAt(x, z);
+      c = hh < -0.15 ? [31, 58, 82] : W.parkAt(x, z) ? [55, 92, 62] : dist ? [66, 70, 78] : W.dryness(x, z) > 0.4 ? [88, 78, 60] : hh > 190 || (z < -3000 && hh > 45) ? [122, 130, 140] : x > 3100 ? [50, 76, 55] : [49, 60, 53];
+      if (hh >= -0.15 && !dist) { const shade = Math.max(0.86, Math.min(1.18, 1 + ((hs[i + 1 + j * hw] - hh) + (hs[i + (j + 1) * hw] - hh)) * 0.012)); c = c.map(v => v * shade); } }
+    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); return cv;
 }
 // road shapes in world coordinates, built once and stroked at any zoom
 let paths = null;
@@ -106,7 +118,8 @@ export function initMap(api) {          // api: { me():{x,z,yaw,speed}, others()
   const say = text => { if (!api.voice() || !window.speechSynthesis) return; window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 1.05; window.speechSynthesis.speak(u); };
   const ensure = () => { base ||= drawBase(); graph ||= buildGraph(W); };
 
-  function plan() { const me = api.me(); route = wp ? findRoute(graph, me, wp) : null; offSince = 0; spoken = ''; }
+  let done = 0, wrongSince = 0, replanAt = 0;          // metres of the route already driven
+  function plan() { const me = api.me(); route = wp ? findRoute(graph, me, wp) : null; offSince = wrongSince = 0; done = 0; replanAt = performance.now(); spoken = ''; }
   function setWaypoint(w) { ensure(); wp = w; plan(); if (!wp) { info = null; renderNav(); } api.onWaypoint(wp); if (wp && route) say('Route to ' + wp.name); }
 
   // ---- navigation banner
@@ -122,31 +135,48 @@ export function initMap(api) {          // api: { me():{x,z,yaw,speed}, others()
   }
   let lastUpdate = 0, miniAt = 0;
   function update(now) {
-    if (!wp || now - lastUpdate < 200) return; lastUpdate = now;
+    if (!wp || now - lastUpdate < 100) return; lastUpdate = now;
     const me = api.me(), end = route ? route.pts[route.pts.length - 1] : wp;          // places off the road: arriving beside them counts
     if (Math.hypot(me.x - wp.x, me.z - wp.z) < 26 || Math.hypot(me.x - end.x, me.z - end.z) < 22) { api.toast('Arrived: ' + wp.name); say('You have arrived'); setWaypoint(null); return; }
     if (!route) { info = null; renderNav(); return; }
-    info = guide(route, me.x, me.z);
-    if (info.off > 250) { plan(); if (!route) return; info = guide(route, me.x, me.z); }                 // teleported: re-route at once
-    if (info.off > 40) { offSince ||= now; if (now - offSince > 1600) { plan(); say('Recalculating'); if (route) info = guide(route, me.x, me.z); } } else offSince = 0;
+    info = guide(route, me.x, me.z, me.yaw);
+    if (info.off > 250) { plan(); if (!route) return; info = guide(route, me.x, me.z, me.yaw); }                 // teleported: re-route at once
+    if (info.off > 40) { offSince ||= now; if (now - offSince > 1600) { plan(); say('Recalculating'); if (route) info = guide(route, me.x, me.z, me.yaw); } } else offSince = 0;
+    // driving on with the route behind: find a way that carries on forwards
+    if (route && info.wrongWay && me.speed > 4) { wrongSince ||= now; if (now - wrongSince > 2500 && now - replanAt > 6000) { plan(); if (route) info = guide(route, me.x, me.z, me.yaw); } } else wrongSince = 0;
+    if (!route) return; done = info.off < 40 ? info.s : done;
     const t = info.next, key = `${t.s.toFixed(0)}:${info.toNext < 45 ? 'now' : 'soon'}`;
     if (t.type !== 'arrive' && info.toNext < 170 && key !== spoken) { spoken = key; say(info.toNext < 45 ? TURN_TEXT[t.type] + ' now' : `In ${Math.round(info.toNext / 10) * 10} meters, ${TURN_TEXT[t.type].toLowerCase()}`); }
     renderNav();
   }
 
   // ---- drawing
-  const strokeRoute = (g, project, width) => { if (!route) return; g.lineJoin = g.lineCap = 'round'; for (const [color, w] of [['#ffffff', width + 3], ['#a238ff', width]]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); route.pts.forEach((p, i) => { const [a, b] = project(p.x, p.z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); } };
+  const strokeRoute = (g, project, width) => { if (!route) return; g.lineJoin = g.lineCap = 'round'; for (const [color, w] of [['#ffffff', width + 3], ['#a238ff', width]]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); remainder(route, done).forEach((p, i) => { const [a, b] = project(p.x, p.z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); } };
+  // minimap: a rounded rectangle, heading up, the car below the middle so more of the road ahead shows; zooms out with speed
+  const MW = 280, MH = 184; let zoom = 0.62, heading = null;
   function drawMini() {
-    if (!mc || !base) return; const me = api.me(), size = mini.width, k = size / 420, turn = me.yaw - Math.PI, cos = Math.cos(turn), sin = Math.sin(turn);
-    const project = (x, z) => { const dx = (x - me.x) * k, dz = (z - me.z) * k; return [size / 2 + dx * cos - dz * sin, size / 2 + dx * sin + dz * cos]; };   // heading is always up
-    mc.fillStyle = '#1a5c92'; mc.fillRect(0, 0, size, size);
-    mc.save(); mc.translate(size / 2, size / 2); mc.rotate(turn); mc.scale(k, k); mc.drawImage(base.mini, B.x0 - me.x, B.z0 - me.z, BW, BH); mc.restore();
-    strokeRoute(mc, project, 5);
-    for (const p of POIS) { if (p.type !== 'garage' && p.type !== 'race' && p.type !== 'fuel') continue; const [a, b] = project(p.x, p.z); if (Math.hypot(a - size / 2, b - size / 2) < size / 2 - 8) pin(mc, a, b, 7, p.color || ICON[p.type][0], ICON[p.type][1]); }
-    for (const o of api.others()) { const [a, b] = project(o.x, o.z); pin(mc, a, b, 5, '#3ddc5a', ''); }
-    if (wp) { let [a, b] = project(wp.x, wp.z); const dx = a - size / 2, dy = b - size / 2, d = Math.hypot(dx, dy), max = size / 2 - 11; if (d > max) { a = size / 2 + dx / d * max; b = size / 2 + dy / d * max; } pin(mc, a, b, 8, '#a238ff', '⚑'); }   // off-map destinations stick to the rim
-    arrow(mc, size / 2, size / 2, 0, 9);
-    pin(mc, size / 2 + (size / 2 - 11) * sin, size / 2 - (size / 2 - 11) * cos, 7, '#ffffff', 'N');
+    if (!mc || !base) return; const me = api.me(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (mini.width !== Math.round(MW * dpr)) { mini.width = Math.round(MW * dpr); mini.height = Math.round(MH * dpr); }
+    zoom += (Math.max(0.36, 0.62 - Math.abs(me.speed || 0) * 0.0048) - zoom) * 0.06;
+    heading = heading === null ? me.yaw : heading + Math.atan2(Math.sin(me.yaw - heading), Math.cos(me.yaw - heading)) * 0.4;
+    const k = zoom, turn = heading - Math.PI, cos = Math.cos(turn), sin = Math.sin(turn), cx = MW / 2, cy = MH * 0.64;
+    const project = (x, z) => { const dx = (x - me.x) * k, dz = (z - me.z) * k; return [cx + dx * cos - dz * sin, cy + dx * sin + dz * cos]; };
+    mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.fillStyle = '#1f3a52'; mc.fillRect(0, 0, MW, MH);
+    mc.save(); mc.translate(cx, cy); mc.rotate(turn); mc.scale(k, k); mc.translate(-me.x, -me.z);
+    mc.imageSmoothingEnabled = true; mc.drawImage(base.mini, B.x0, B.z0, BW, BH);
+    const P = roadPaths(), line = (path, color, width) => { mc.strokeStyle = color; mc.lineWidth = width; mc.stroke(path); }; mc.lineJoin = mc.lineCap = 'round';
+    const MAJOR = [P.highway, P.climb, P.strip, P.track, P.main, P.bridge];
+    line(P.local, '#14161a', 13); line(P.streets, '#14161a', 17); for (const p of MAJOR) line(p, '#14161a', 22);
+    line(P.local, '#8d939c', 9); line(P.streets, '#c3c8ce', 12.5); for (const p of MAJOR) line(p, '#e9ebee', 16);
+    mc.restore();
+    strokeRoute(mc, project, 5.5);
+    const inside = (a, b, m) => a > m && a < MW - m && b > m && b < MH - m;
+    const clamp = (a, b, m) => { const dx = a - cx, dy = b - cy, t = Math.min(1, dx ? (dx > 0 ? MW - m - cx : cx - m) / Math.abs(dx) : 1, dy ? (dy > 0 ? MH - m - cy : cy - m) / Math.abs(dy) : 1); return [cx + dx * t, cy + dy * t]; };
+    for (const p of POIS) { if (p.type !== 'garage' && p.type !== 'race' && p.type !== 'fuel') continue; const [a, b] = project(p.x, p.z); if (inside(a, b, 9)) pin(mc, a, b, 7.5, p.color || ICON[p.type][0], ICON[p.type][1]); }
+    for (const o of api.others()) { const [a, b] = project(o.x, o.z); pin(mc, ...clamp(a, b, 7), 4.5, '#3ddc5a', ''); }
+    if (wp) pin(mc, ...clamp(...project(wp.x, wp.z), 11), 8.5, '#a238ff', '⚑');      // off-map destinations stick to the edge
+    arrow(mc, cx, cy, Math.PI - me.yaw + turn, 10);
+    pin(mc, ...clamp(cx + sin * 1000, cy - cos * 1000, 10), 7, '#ffffff', 'N');
   }
   const toScreen = (x, z) => [big.width / 2 + (x - view.x) * view.k, big.height / 2 + (z - view.z) * view.k];
   const toWorld = (px, py) => [view.x + (px - big.width / 2) / view.k, view.z + (py - big.height / 2) / view.k];
@@ -156,7 +186,7 @@ export function initMap(api) {          // api: { me():{x,z,yaw,speed}, others()
     bc.setTransform(view.k, 0, 0, view.k, big.width / 2 - view.x * view.k, big.height / 2 - view.z * view.k); drawRoads(bc, view.k, Math.max(0.75, Math.min(2.4, view.k * 2.2))); bc.setTransform(1, 0, 0, 1, 0, 0);
     bc.lineJoin = bc.lineCap = 'round'; bc.strokeStyle = '#ff3d3dcc'; bc.lineWidth = 3; bc.setLineDash([9, 7]); for (const z of zonePts) { bc.beginPath(); z.pts.forEach((p, i) => { const [a, b] = toScreen(p.x, p.z); i ? bc.lineTo(a, b) : bc.moveTo(a, b); }); bc.stroke(); } bc.setLineDash([]);
     strokeRoute(bc, toScreen, 7);
-    if (route) { bc.strokeStyle = '#ffffff'; bc.lineWidth = 2.5; bc.setLineDash([2, 16]); bc.lineDashOffset = -(now / 40) % 18; bc.beginPath(); route.pts.forEach((p, i) => { const [a, b] = toScreen(p.x, p.z); i ? bc.lineTo(a, b) : bc.moveTo(a, b); }); bc.stroke(); bc.setLineDash([]); }
+    if (route) { bc.strokeStyle = '#ffffff'; bc.lineWidth = 2.5; bc.setLineDash([2, 16]); bc.lineDashOffset = -(now / 40) % 18; bc.beginPath(); remainder(route, done).forEach((p, i) => { const [a, b] = toScreen(p.x, p.z); i ? bc.lineTo(a, b) : bc.moveTo(a, b); }); bc.stroke(); bc.setLineDash([]); }
     const label = (text, a, b, px, color = '#fff') => { bc.font = `800 ${px}px sans-serif`; bc.textAlign = 'center'; bc.textBaseline = 'middle'; bc.lineWidth = 4; bc.strokeStyle = '#0b1119d0'; bc.strokeText(text, a, b); bc.fillStyle = color; bc.fillText(text, a, b); };
     if (view.k > 0.42) for (const r of ROAD_NAMES) { const i = (r.pts.length * 0.42) | 0, p = r.pts[i], [a, b] = toScreen(p.x, p.z); let ang = Math.atan2(p.tz, p.tx); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI; bc.save(); bc.translate(a, b); bc.rotate(ang); label(r.name, 0, -11, 11, '#ffe9c4'); bc.restore(); }
     for (const p of POIS) { if (hidden.has(p.type) || p.type === 'road') continue; const inCity = p.type === 'shop' || p.type === 'food' || p.type === 'fuel' || p.type === 'fun'; if (inCity && view.k < 0.3) continue; const [a, b] = toScreen(p.x, p.z), r = view.k > 0.5 ? 12 : 9; pin(bc, a, b, r, p.color || ICON[p.type][0], ICON[p.type][1]); if (view.k > 0.75 || hover?.poi === p) label(p.name, a, b - r - 9, 12); }

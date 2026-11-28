@@ -75,7 +75,7 @@
   .swatches{display:flex;flex-wrap:wrap;gap:6px}.swatch{width:30px;height:30px;border-radius:50%;border:2px solid #fff3;cursor:pointer;color:#fff;font-size:9px;background:#222}.swatch.on{border-color:#fff;box-shadow:0 0 0 2px #0f9bd7}.picker{margin-top:6px;width:60px;height:28px;border:0;background:none}
   .opts{display:flex;flex-wrap:wrap;gap:6px}.gopt{background:#232d44;color:#fff;border:2px solid transparent;border-radius:6px;padding:6px 10px;cursor:pointer;text-transform:capitalize}.gopt.on{border-color:#0f9bd7}
   .gfoot{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid #fff2}.gtotal{flex:1;font-weight:800;color:#7CFC8A}
-  #minimap{position:fixed;left:14px;bottom:44px;width:210px;height:210px;border-radius:50%;border:4px solid #10151eee;box-shadow:0 4px 18px #0009;background:#1a5c92;pointer-events:none}
+  #minimap{position:fixed;left:14px;bottom:44px;width:280px;height:184px;border-radius:14px;border:4px solid #10151eee;box-shadow:0 4px 18px #0009;background:#1a5c92;pointer-events:none}
   #mapwrap{display:none;position:fixed;inset:0;z-index:18;background:#10507f}#bigmap{display:block;width:100%;height:100%;cursor:grab;touch-action:none}#bigmap:active{cursor:grabbing}
   #maphead{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#0d131dee;border-radius:12px;padding:9px 14px;white-space:nowrap;font-size:12px}#maphead b{letter-spacing:.2em;font-size:14px}#maphead span{opacity:.75}
   #maphead button,#nav button{background:#232e42;color:#fff;border:0;border-radius:7px;padding:6px 11px;font-weight:700;font-size:12px;cursor:pointer}#maphead button:hover,#nav button:hover{background:#0f9bd7}
@@ -110,7 +110,7 @@
   #menu p{font-size:12px;opacity:.65;line-height:1.7;margin:12px 0 0}
   #linkbtn{display:none}
   #linkbox{display:none;position:fixed;inset:0;background:#000a;align-items:center;justify-content:center;z-index:25}#linkbox>div{background:#fff;color:#111;border-radius:12px;padding:22px 26px;text-align:center;max-width:320px}#linkclose{margin-top:12px;font-size:14px;padding:6px 16px;border:0;border-radius:6px;background:#ddd;cursor:pointer}
-  @media (max-width:760px){#players,#tp,#carname{display:none}#minimap{width:130px;height:130px}}
+  @media (max-width:760px){#players,#tp,#carname{display:none}#minimap{width:180px;height:118px}}
   body.ingarage #hud,body.ingarage #dash,body.ingarage #minimap,body.ingarage #tp,body.ingarage #players,body.ingarage #money,body.ingarage #carname,body.ingarage #tyres,body.ingarage #dmg,body.ingarage #prompt,body.ingarage #drift,body.ingarage #zonehud,body.ingarage #nav{display:none!important}
   .moneytag{position:fixed;right:max(18px,env(safe-area-inset-right));top:48px;z-index:6;font:900 italic 18px/1 sans-serif;color:#7CFC8A;text-shadow:0 2px 6px #000;pointer-events:none;animation:rise 1.6s ease-out forwards}.moneytag.minus{color:#ff8a7a}@keyframes rise{from{opacity:0;transform:translateY(14px)}15%{opacity:1}80%{opacity:1}to{opacity:0;transform:translateY(-8px)}}
   #banked{position:fixed;left:50%;top:22%;transform:translateX(-50%);font:900 italic 30px/1 sans-serif;color:#7CFC8A;text-shadow:0 3px 10px #000;pointer-events:none;opacity:0;white-space:nowrap}#banked.bad{color:#ff6b6b}#banked.show{animation:banked 1.4s ease-out forwards}@keyframes banked{0%{opacity:0;transform:translate(-50%,16px) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1.15)}30%{transform:translate(-50%,0) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-26px)}}
@@ -127,7 +127,7 @@
   #tsteer{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:12px}.tb.arrow{width:19vmin;height:19vmin;max-width:96px;max-height:96px;font-size:30px;border-radius:50%}
   #tpedals{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end}.tb.pedal{width:17vmin;max-width:84px;height:34vmin;max-height:170px}.tb.brake{height:24vmin;max-height:120px;border-color:#ff6b6b90}.tb.gas{border-color:#7CFC8A90}.tb.round{width:13vmin;height:13vmin;max-width:62px;max-height:62px;border-radius:50%;font-size:12px}
   #ttop{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:8px}.tb.small{padding:9px 16px;border-radius:8px;font-size:12px}
-  body.touch #tp,body.touch #players,body.touch #carname,body.touch #tyres,body.touch #menu p{display:none!important}body.touch #minimap{width:26vmin;height:26vmin;left:8px;top:64px;bottom:auto}
+  body.touch #tp,body.touch #players,body.touch #carname,body.touch #tyres,body.touch #menu p{display:none!important}body.touch #minimap{width:38vmin;height:25vmin;left:8px;top:64px;bottom:auto}
   body.touch #dash{right:50%;transform:translateX(50%);bottom:4px}body.touch #gauge{width:min(34vmin,200px)}body.touch #money{top:8px;font-size:16px}body.touch #hud{top:6px;transform:scale(.8);transform-origin:top left}body.touch #dmg{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:52px}body.touch #prompt{bottom:44vmin;font-size:15px;white-space:nowrap}body.touch #tutorial{bottom:auto;top:56px}body.touch #dzone{bottom:auto;top:56px}
   body.touch #menu>div{max-height:92vh;overflow:auto}
   #rotate{display:none;position:fixed;inset:0;z-index:45;background:#070d1af5;flex-direction:column;align-items:center;justify-content:center;gap:18px;font:900 italic 20px/1.4 sans-serif;text-align:center;padding:24px}#rotate button{border:0;border-radius:8px;padding:10px 18px;font-weight:800;background:#232e42;color:#fff}@media (orientation:portrait){body.touch:not(.atstart) #rotate{display:flex}}
@@ -161,7 +161,7 @@
   #tp>button.tphead::after{content:"\25BE";color:var(--dim)}#tp.open>button.tphead::after{content:"\25B4"}#tp>button.tphead:hover{color:var(--lime)}
   #tp .tplist{display:none;grid-template-columns:1fr 1fr;gap:4px;padding:0 6px 6px;width:262px;max-height:50vh;overflow:auto}#tp.open .tplist{display:grid}
   #tp .tplist button{background:#ffffff0f;color:#fff;border:0;border-radius:9px;text-align:left;font-weight:600;font-size:12px;padding:7px 10px;cursor:pointer}#tp .tplist button:hover{background:var(--lime);color:var(--ink)}
-  #minimap{width:210px;height:210px;bottom:44px;border:3px solid #0b0f14e6;outline:1px solid #ffffff55;outline-offset:0;box-shadow:0 10px 30px #0008}
+  #minimap{width:280px;height:184px;bottom:18px;left:18px;border-radius:12px;border:3px solid #0b0f14e6;outline:1px solid #ffffff33;outline-offset:0;box-shadow:0 10px 30px #0008}
   #carname{left:14px;bottom:10px;width:210px;box-sizing:content-box;text-align:center;font-size:11px;font-weight:700;letter-spacing:.04em;background:var(--panel);border:1px solid var(--edge);padding:4px 2px;border-radius:999px;text-shadow:none;opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #gauge{width:clamp(220px,36vmin,350px);filter:drop-shadow(0 6px 16px #0007)}#dash{text-shadow:none}
   #tyres{right:calc(clamp(220px,36vmin,350px) + 22px);bottom:18px;background:var(--panel);border:1px solid var(--edge);border-radius:var(--r)}
@@ -186,9 +186,9 @@
   #namebtn,#lobbycreate{background:var(--lime);color:var(--ink);border-radius:12px}
   .lcard,.lgroup{border-radius:var(--r);border-color:var(--edge);background:#ffffff0f}.lcard{transition:transform .12s,border-color .12s}.lcard:hover,.lcard:focus-visible{border-color:var(--lime);transform:translateX(5px)}
   #load .bar2 i,#wake i,.tnext{background:var(--lime)}.tnext{color:var(--ink)}
-  @media (max-width:760px){#minimap{width:130px;height:130px}#carname{display:none}}
+  @media (max-width:760px){#minimap{width:180px;height:118px}#carname{display:none}}
   @media (max-height:520px){#lobby{background:#070a10e6}}
-  body.touch #minimap{width:26vmin;height:26vmin}body.touch #gauge{width:min(34vmin,200px)}body.touch #prompt{top:auto;bottom:44vmin}
+  body.touch #minimap{width:38vmin;height:25vmin}body.touch #gauge{width:min(34vmin,200px)}body.touch #prompt{top:auto;bottom:44vmin}
   @media (max-width:1150px){#players{top:84px}}   /* leaves the top row to the navigation card */
   /* phone held upright ("play like this anyway"): nothing sits on anything else */
   @media (orientation:portrait) and (max-width:600px){body.touch #ttop{left:auto;right:10px;transform:none;top:50px}body.touch #tsteer{left:10px;gap:8px}body.touch .tb.arrow{width:72px;height:72px}body.touch #tpedals{right:10px;gap:8px}body.touch #tpedals .tb.round{position:absolute;right:0;width:50px;height:50px;bottom:200px}body.touch #tpedals .tb.round:nth-child(2){bottom:140px}body.touch #dash{bottom:98px}body.touch #prompt{bottom:196px}body.touch #dmg{top:92px}body.touch #dzone,body.touch #tutorial{top:180px}}
@@ -222,7 +222,7 @@
   <div id="restore"><input id="codeinp" maxlength="24" autocomplete="off" placeholder="Have a recovery code?"><button id="codego" type="button">Restore</button></div><div id="loginerr"></div>
   <div class="keys" data-hints></div>
 </div></div>
-<canvas id="minimap" width="190" height="190"></canvas>
+<canvas id="minimap" width="280" height="184"></canvas>
 <div id="mapwrap"><canvas id="bigmap"></canvas><div id="maplist"></div><div id="maphead"><b>MAP</b><span>Click to set a destination &middot; drag to move &middot; scroll to zoom &middot; <i data-mapkey>M</i> or Esc closes</span><button id="mapme">Find me</button><button id="mapclear">Clear route</button><button id="mapclose">Close</button></div></div>
 <div id="nav"><div id="navicon"></div><div><div id="navmain"></div><div id="navsub"></div></div><button id="navmute" title="Voice"></button><button id="navstop">Stop</button></div>
 <div id="racehud"></div><div id="racecount"></div><div id="raceresults"></div>
