@@ -48,11 +48,29 @@ function join(list) {
   for (let g of list) { if (g.index) g = g.toNonIndexed(); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); col.push(...g.attributes.color.array); }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return o;
 }
-export function houseGeo(wall, roof, w, d, hgt) {
-  const g = [box(w, hgt + 2.2, d, 0, (hgt - 2.2) / 2, 0, wall)];
-  const r = new THREE.CylinderGeometry(0.34, 0.7071, 1, 4).rotateY(Math.PI / 4).scale(w + 1.4, d * 0.3, d + 1.4).translate(0, hgt + d * 0.15, 0);
-  g.push(paintG(r, roof), box(w + 1.6, 0.14, d + 1.6, 0, hgt + 0.07, 0, '#3a3d42'), box(1.3, 2.1, 0.14, 0, 1.05, d / 2, '#3d2a1c'));
-  for (const sx of [-w * 0.32, w * 0.32]) for (const sz of [d / 2, -d / 2]) { g.push(box(1.4, 1.1, 0.1, sx, 1.55, sz, '#7fb4d6')); if (hgt > 4) g.push(box(1.4, 1.1, 0.1, sx, 4, sz, '#7fb4d6')); }
+// loose triangles (roof slopes, gable ends), corners given anticlockwise as seen from outside
+const tris = (col, ...v) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); g.computeVertexNormals(); return paintG(g, col); };
+const sheet = (col, a, b, c, d) => [tris(col, a, b, c, a, c, d), tris('#5a5048', c, b, a, d, c, a)];          // a roof slope and its underside
+// a flat detail on a wall: face 0 = front (+z), 1 = back, 2 = right (+x), 3 = left
+const onWall = (w, d, face, u, y, wd, ht, off, col) => { const turn = [0, Math.PI, Math.PI / 2, -Math.PI / 2][face], out = (face < 2 ? d : w) / 2 + off; return paintG(new THREE.PlaneGeometry(wd, ht).translate(u, y, out).rotateY(turn), col); };
+export function houseGeo(wall, roof, w, d, hgt, garage = false) {
+  const g = [box(w, hgt + 2.2, d, 0, (hgt - 2.2) / 2, 0, wall), box(w + 0.12, 0.55, d + 0.12, 0, 0.2, 0, '#8b8780')];     // walls on a stone plinth
+  // pitched roof with eaves, gables, ridge cap and a chimney
+  const rise = d * 0.34, X = w / 2 + 0.35, Z = d / 2 + 0.55, e = hgt - 0.12, r = hgt + rise, top = hgt + rise * (d / 2) / Z;
+  g.push(...sheet(roof, [-X, e, Z], [X, e, Z], [X, r, 0], [-X, r, 0]), ...sheet(roof, [X, e, -Z], [-X, e, -Z], [-X, r, 0], [X, r, 0]));
+  g.push(tris(wall, [w / 2, hgt, d / 2], [w / 2, hgt, -d / 2], [w / 2, top, 0]), tris(wall, [-w / 2, hgt, -d / 2], [-w / 2, hgt, d / 2], [-w / 2, top, 0]));
+  g.push(box(X * 2, 0.12, 0.28, 0, r + 0.02, 0, '#34302d'), box(0.55, 1.5, 0.55, w * 0.27, hgt + rise * 0.75, -d * 0.12, '#9a6a55'), box(0.68, 0.12, 0.68, w * 0.27, hgt + rise * 0.75 + 0.8, -d * 0.12, '#4a4440'));
+  for (const s of [-1, 1]) g.push(box(X * 2, 0.16, 0.12, 0, e - 0.02, s * Z, '#ecebe6'));          // gutters
+  // windows: white frame, dark glass, a glazing bar and a sill
+  const win = (face, u, y, wd = 1.15) => { g.push(onWall(w, d, face, u, y, wd + 0.2, 1.4, 0.012, '#f1f0ea'), onWall(w, d, face, u, y, wd, 1.2, 0.024, '#34495c'), onWall(w, d, face, u, y + 0.25, wd, 0.55, 0.03, '#5f7d96'), onWall(w, d, face, u, y, 0.07, 1.2, 0.036, '#f1f0ea'), onWall(w, d, face, u, y - 0.74, wd + 0.36, 0.11, 0.05, '#c9c6bd')); };
+  for (const y of hgt > 4.4 ? [1.6, hgt - 1.35] : [1.6]) { for (const u of [-w * 0.3, w * 0.3]) { win(0, u, y); win(1, u, y); } win(2, 0, y, 0.95); win(3, 0, y, 0.95); }
+  if (hgt > 4.4) win(0, 0, hgt - 1.35, 0.8);
+  // front door under a small canopy, with a step
+  g.push(onWall(w, d, 0, 0, 1.2, 1.2, 2.35, 0.015, '#f1f0ea'), onWall(w, d, 0, 0, 1.15, 0.98, 2.18, 0.03, '#5b3a28'), onWall(w, d, 0, 0.3, 1.1, 0.09, 0.2, 0.045, '#d8c27a'),
+    box(1.8, 0.1, 0.9, 0, 2.5, d / 2 + 0.45, roof), box(1.5, 0.2, 0.8, 0, 0.1, d / 2 + 0.4, '#a6a29a'));
+  if (garage) { const gx = w / 2 + 1.65, gd = d - 1.2;
+    g.push(box(3.3, 5, gd, gx, 0.4, -0.3, wall), box(3.6, 0.18, gd + 0.35, gx, 2.99, -0.3, roof), paintG(new THREE.PlaneGeometry(2.7, 2.25).translate(gx, 1.15, -0.3 + gd / 2 + 0.015), '#d6d7d3'));
+    for (let k = 1; k < 4; k++) g.push(paintG(new THREE.PlaneGeometry(2.7, 0.04).translate(gx, k * 0.56, -0.3 + gd / 2 + 0.03), '#9d9f9c')); }
   return join(g);
 }
 export function villaGeo(wall, roof) {

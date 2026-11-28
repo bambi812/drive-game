@@ -431,13 +431,21 @@ export function buildTown(c) {
   for (const [x, z] of [[170, -380], [-180, -400], [-420, 520], [440, 700], [-2200, 330], [-900, -150]]) once(x, z, 70, 70, (px, pz) => park(px - 35, pz - 35, px + 35, pz + 35));
 
   // ---------------------------------------------------------------- homes
-  const homes = [houseGeo('#f2ede2', '#8f4636', 8, 7, 3.2), houseGeo('#e9d9bd', '#3a4350', 8, 7, 5.4), houseGeo('#cfd8dc', '#2f4a45', 8, 7, 3.2), houseGeo('#8a5a3a', '#eef2f6', 8, 7, 3.6), houseGeo('#d9a06a', '#a86a42', 8, 7, 3.4)];
+  const homes = [houseGeo('#e6ddc9', '#8a4b3a', 8, 7, 3.2, true), houseGeo('#a8684c', '#454a52', 8, 7, 5.6), houseGeo('#b9c1c4', '#4a4743', 8, 7, 3.2, true), houseGeo('#8a5a3a', '#e8edf2', 8, 7, 3.6), houseGeo('#d3a273', '#9a5f3e', 8, 7, 3.4),
+    houseGeo('#e9e7e1', '#3f454e', 8, 7, 5.6, true), houseGeo('#c9b08c', '#6e3f33', 8, 7, 5.4), houseGeo('#d9cbb0', '#55606a', 8, 7, 3.2)];
+  const HAS_GARAGE = [true, false, true, false, false, true, false, false], TOWN_HOMES = [0, 1, 2, 5, 6, 7];
+  // a strip of ground laid on the slope (driveways, front paths, lawns)
+  const drape = (mat, cx, cz, ry, lx, lz, w, d, col) => { const g = paint(new THREE.PlaneGeometry(w, d, 1, 3).rotateX(-PI / 2).translate(lx, 0, lz).rotateY(ry).translate(cx, 0, cz), col), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, W.terrainH(p.getX(i), p.getZ(i)) + 0.07); add(mat, cx, cz, g); };
   const homeAt = homes.map(() => []), villas = [villaGeo('#f6f1e6', '#8f4636'), villaGeo('#e9d9bd', '#3b4654'), villaGeo('#dfe6ea', '#2f3338')], villaAt = villas.map(() => []);
   function home(cx, cz, ry, kind) {
-    const k = kind === 'ski' ? 3 : kind === 'desert' ? 4 : kind === 'resort' ? (rnd() < 0.5 ? 0 : 2) : (rnd() * 3) | 0;
-    if (!claim(cx, cz, 10.5, 9.5, ry, 2.2)) return false;
+    const k = kind === 'ski' ? 3 : kind === 'desert' ? 4 : kind === 'resort' ? (rnd() < 0.5 ? 0 : 2) : pick(TOWN_HOMES), garage = HAS_GARAGE[k];
+    const [mx, mz] = at(cx, cz, ry, garage ? 1.6 : 0, 0);                   // the middle of the plot; the garage hangs off one side of the house
+    if (!claim(mx, mz, garage ? 12 : 9.6, 9.2, ry, 2.2)) return false;
     homeAt[k].push({ x: cx, y: H - 0.2, z: cz, ry }); solidRect(cx, cz, 8, 7, ry);
-    if (rnd() < 0.5) { const [x, z] = at(cx, cz, ry, rnd() < 0.5 ? -6.5 : 6.5, 1); if (!taken(x, z) && W.anyRoadDist(x, z, 10) > 8.5) (kind === 'resort' ? I.palm : kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.2, z, ry: R(0, 6), sx: R(0.45, 0.7) }); }
+    if (garage) { const [gx, gz] = at(cx, cz, ry, 5.65, -0.3); solidRect(gx, gz, 3.3, 5.8, ry); drape('lot', cx, cz, ry, 5.65, 5.4, 2.9, 5.8, '#c9cbcf'); }
+    drape('pave', cx, cz, ry, 0, 6, 1.3, 4.6, '#e4ded2');
+    if (kind !== 'desert' && kind !== 'ski') for (const s of rnd() < 0.6 ? [-1, 1] : []) { const [hx, hz] = at(cx, cz, ry, s < 0 ? -4.9 : garage ? 7.7 : 4.9, 3); add('solid', hx, hz, place(B(0.1, 0.12, 6.2, 0, 0.55, 0, '#e4e1d8'), hx, hz, ry, 0, 0.25, 0)); for (let z = -3; z <= 3; z += 1) add('solid', hx, hz, place(B(0.12, 0.85, 0.12, 0, 0.2, z, '#e4e1d8'), hx, hz, ry, 0, 0.1, 0)); }
+    if (rnd() < 0.5) { const [x, z] = at(cx, cz, ry, rnd() < 0.5 ? -6.5 : garage ? 9.5 : 6.5, 1); if (!taken(x, z) && W.anyRoadDist(x, z, 10) > 8.5) (kind === 'resort' ? I.palm : kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.2, z, ry: R(0, 6), sx: R(0.45, 0.7) }); }
     return true;
   }
   function villa(cx, cz, ry) { if (!claim(cx, cz, 18, 16, ry, 2.4)) return false; const k = (rnd() * 3) | 0; villaAt[k].push({ x: cx, y: H + 0.1, z: cz, ry }); solidRect(cx, cz, 11, 11, ry); return true; }
