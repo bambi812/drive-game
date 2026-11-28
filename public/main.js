@@ -229,7 +229,7 @@ const AT = asphaltTextures(), roadMat = new THREE.MeshStandardMaterial({ map: AT
 const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 { const pts = []; for (let i = 0; i <= ROAD.N; i++) { const k = i % ROAD.N; pts.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k], tx: ROAD.TX[k], tz: ROAD.TZ[k], s: i * ROAD.ds }); }
   ribbon(pts, W.ROAD_HALF, 16, roadMat);
-  { const n = grainNormal(2.6); n.repeat.set(6, 8); roadMat.normalMap = n; roadMat.normalScale.set(0.6, 0.6); }
+  { const n = grainNormal(2.2); n.repeat.set(8, 11); roadMat.normalMap = n; roadMat.normalScale.set(0.28, 0.28); }
   // gravel shoulders: the asphalt no longer ends in a hard cut; a rough strip blends it into the sand / grass
   const shTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8d8372'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 90 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v - 6},${v - 18},${0.25 + Math.random() * 0.4})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 2); } });
   const shMat = new THREE.MeshStandardMaterial({ map: shTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -1030,7 +1030,7 @@ function netFrame(dt, c) {
   // cars on all the other roads
   wrecks.update(Math.min(dt, 0.05), camera.position);
   const inRoad = [walker?.active ? walker : c, ...wrecks.all(), ...pedestrians.down];
-  if (mode === 'drive' && !garage.open) for (const w of wrecks.all()) if (Math.abs(w.x - c.x) < 6 && Math.abs(w.z - c.z) < 6 && Math.abs(w.y - c.y) < 2) { const ct = hitCar(c, player.spec, w.x, w.z, w.yaw, w.vx, w.vz, w.mass, w); if (ct && ct.speed > 1.5) wrecks.strike(w.key, w, ct); }
+  if (mode === 'drive' && !garage.open) for (const w of wrecks.all()) if (Math.abs(w.x - c.x) < 6 && Math.abs(w.z - c.z) < 6 && Math.abs(w.y - c.y) < 2) { const ct = hitCar(c, player.spec, w.x, w.z, w.yaw, w.vx, w.vz, w.mass, w); if (ct && ct.speed > 1.5) wrecks.strike(w.key, w, ct); else if (ct) { const d = Math.min(ct.depth, 0.5) * 0.5; wrecks.nudge(w, -ct.nx * d, -ct.nz * d); } }
   if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 86400, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
     if (wrecks.has(car)) return;
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);

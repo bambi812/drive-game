@@ -46,7 +46,7 @@ export function createWrecks({ scene, ground, wall, parked, make }) {
     w.t = 0; w.hurt += hit.speed;
     w.body.updateMatrixWorld(true);
     const depth = Math.min(0.4, hit.speed * 0.026) / (w.mass > 4000 ? 2 : 1), at = new THREE.Vector3(hit.px, w.y + 0.65, hit.pz), l = Math.hypot(hit.nx, hit.nz) || 1, into = new THREE.Vector3(-hit.nx / l, 0, -hit.nz / l);
-    if (depth > 0.02) w.body.traverse(o => { if (o.isMesh) dent(o, at, into, w.y, depth); });
+    if (depth > 0.02) w.body.traverse(o => { if (o.isMesh && !o.userData.flat) dent(o, at, into, w.y, depth); });
     return w;
   }
   const place = w => { w.body.position.set(w.x, w.y, w.z); w.body.rotation.y = w.yaw; };
@@ -70,5 +70,11 @@ export function createWrecks({ scene, ground, wall, parked, make }) {
     }
   }
 
-  return { strike, update, has: key => all.has(key), get: key => all.get(key), all: () => all.values() };
+  // leaned on slowly: it gives way instead of being driven into, unless something is behind it
+  function nudge(w, dx, dz) {
+    const x = w.x + dx, z = w.z + dz, l = Math.hypot(dx, dz) || 1;
+    if (wall(x + dx / l * 0.9, z + dz / l * 0.9, w.y) || blocked(w, x, z)) return;
+    w.x = x; w.z = z; w.t = 0; place(w);
+  }
+  return { strike, nudge, update, has: key => all.has(key), get: key => all.get(key), all: () => all.values() };
 }

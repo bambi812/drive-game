@@ -81,6 +81,22 @@ export function houseMaterial() {
   m.customProgramCacheKey = () => 'house-surface';
   return m;
 }
+// rain streaks under ledges and uneven fading, laid over a facade's own picture by world position; windows stay clean
+let weatherNoise = null;
+export function weather(m) {
+  weatherNoise ||= texFrom(256, (() => { const a = tileNoise(256, 8, 4, 31), b = tileNoise(256, 64, 2, 47); return (x, y, i) => g8(0.5 + (a[i] - 0.5) * 0.9 + (b[i] - 0.5) * 0.5); })(), { srgb: false, normalize: true });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.tW = { value: weatherNoise };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWx = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWx; uniform sampler2D tW;').replace('#include <map_fragment>', `#include <map_fragment>
+      { float u = vWx.x + vWx.z;
+        float broad = texture2D(tW, vec2(u / 37.0, vWx.y / 29.0)).r, streak = texture2D(tW, vec2(u / 3.1, vWx.y / 41.0)).r;
+        float k = 0.84 + 0.32 * broad - 0.2 * smoothstep(0.52, 0.85, streak);
+        float pane = step(0.04, diffuseColor.b - diffuseColor.r);
+        diffuseColor.rgb *= mix(k, 1.0, pane); }`);
+  };
+  m.customProgramCacheKey = () => 'weathered';
+}
 export function detailTextures() {
   const S = 256, n1 = tileNoise(S, 4, 5, 11), n2 = tileNoise(S, 16, 3, 23), n3 = tileNoise(S, 8, 4, 37), n4 = tileNoise(S, 32, 2, 41);
   const grass = paintedTex(512, '#5c8a38', 9000, (g, x, y, r, t) => {        // individual blades, a few straw-coloured ones
@@ -100,16 +116,19 @@ export function asphaltTextures(plain = false, edges = true) {   // 12 m x 16 m 
   g.fillStyle = '#3a3c41'; g.fillRect(0, 0, W, H); q.fillStyle = '#e4e4e4'; q.fillRect(0, 0, W, H);
   for (let i = 0; i < 16000; i++) { const v = 40 + rng() * 55 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},${0.18 + rng() * 0.25})`; g.fillRect(rng() * W, rng() * H, 1 + rng() * 2.2, 1 + rng() * 2.2); }
   for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(170,170,175,${0.12 + rng() * 0.2})`; g.fillRect(rng() * W, rng() * H, 1, 1); }
-  for (const x of plain ? [] : [W * .235, W * .765]) { const wd = W * 0.1, gr = g.createLinearGradient(x - wd, 0, x + wd, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,.13)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - wd, 0, wd * 2, H);   // worn wheel tracks: soft gradient, no hard edges
+  for (const x of plain ? [] : [W * .235, W * .765]) { const wd = W * 0.1, gr = g.createLinearGradient(x - wd, 0, x + wd, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,.17)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - wd, 0, wd * 2, H);   // worn wheel tracks: soft gradient, no hard edges
     const gq = q.createLinearGradient(x - wd, 0, x + wd, 0); gq.addColorStop(0, 'rgba(120,120,120,0)'); gq.addColorStop(0.5, 'rgba(120,120,120,.3)'); gq.addColorStop(1, 'rgba(120,120,120,0)'); q.fillStyle = gq; q.fillRect(x - wd, 0, wd * 2, H); }
   for (let k = 0; k < 9; k++) { const x = rng() * W, y = rng() * H, rr = 40 + rng() * 70, gr = g.createRadialGradient(x, y, 4, x, y, rr); const dk = rng() < 0.5; gr.addColorStop(0, dk ? 'rgba(20,20,24,.16)' : 'rgba(150,150,155,.07)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }   // soft mottling instead of hard-edged patches
   g.strokeStyle = 'rgba(8,8,10,.22)'; g.lineWidth = 1.2; for (let y of [H * .31, H * .83]) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + (rng() - .5) * 6); g.stroke(); }          // tar seams
   g.lineWidth = 0.6; g.strokeStyle = 'rgba(8,8,10,.2)'; for (let k = 0; k < 4; k++) { let x = rng() * W, y = rng() * H; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (rng() - .5) * 22; y += rng() * 16; g.lineTo(x, y); } g.stroke(); }      // cracks
   for (let k = 0; k < 6; k++) { const x = rng() * W, y = rng() * H, rr = 8 + rng() * 14, gr = g.createRadialGradient(x, y, 1, x, y, rr); gr.addColorStop(0, 'rgba(10,10,12,.16)'); gr.addColorStop(1, 'rgba(10,10,12,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }  // oil
+  // repairs: darker, newer asphalt cut in as rectangles, with their sealed joints; and long cracks filled with tar
+  if (!plain) for (let k = 0; k < 2; k++) { const w = 26 + rng() * 46, h = 24 + rng() * 52, x = W * 0.1 + rng() * (W * 0.8 - w), y = rng() * (H - h); g.fillStyle = 'rgba(14,15,18,.3)'; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(6,6,8,.45)'; g.lineWidth = 0.9; g.strokeRect(x, y, w, h); q.fillStyle = 'rgba(150,150,150,.22)'; q.fillRect(x, y, w, h); }
+  g.strokeStyle = 'rgba(7,7,9,.5)'; g.lineWidth = 0.8; for (let k = 0; k < 3; k++) { let x = W * 0.12 + rng() * W * 0.76, y = rng() * H; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 22; s++) { x += (rng() - .5) * 7; y += 3 + rng() * 6; g.lineTo(x, y); } g.stroke(); }
   const edge = (x, a) => { for (let y = 0; y < H; y += 2) if (rng() > 0.06) { g.fillStyle = `rgba(236,236,228,${a * (0.75 + rng() * 0.25)})`; g.fillRect(x, y, 4, 2.2); } };
   if (!plain && edges) { edge(W * 0.045, 0.95); edge(W * 0.955 - 4, 0.95); }                                                                                   // worn edge lines
   for (let k = 0; k < (plain ? 0 : 2); k++) for (let y = k * 256 + 24; y < k * 256 + 136; y += 2) if (rng() > 0.1) { g.fillStyle = `rgba(242,194,48,${0.8 + rng() * 0.2})`; g.fillRect(W / 2 - 2, y, 4, 2.2); }          // dashed centre line
-  for (let i = 0; i < 26000; i++) { const v = rng(), x = rng() * W, y = rng() * H, s = 0.45 + rng() * 0.7; g.fillStyle = v < 0.5 ? `rgba(8,9,11,${0.28 + rng() * 0.3})` : v < 0.92 ? `rgba(128,128,132,${0.22 + rng() * 0.28})` : `rgba(205,200,190,${0.25 + rng() * 0.3})`; g.fillRect(x, y, s, s); }   // aggregate, over the paint too
+  for (let i = 0; i < 30000; i++) { const v = rng(), x = rng() * W, y = rng() * H, s = 0.4 + rng() * 0.45; g.fillStyle = v < 0.55 ? `rgba(14,15,17,${0.14 + rng() * 0.18})` : v < 0.97 ? `rgba(112,113,117,${0.12 + rng() * 0.16})` : `rgba(185,181,172,${0.14 + rng() * 0.18})`; g.fillRect(x, y, s, s); }   // fine aggregate, over the paint too
   const map = new THREE.CanvasTexture(c), rough = new THREE.CanvasTexture(r); map.colorSpace = THREE.SRGBColorSpace;
   for (const t of [map, rough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; } return { map, rough };
 }

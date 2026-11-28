@@ -118,7 +118,17 @@ function plateGeometry(parts, def) {
 // which number a car carries: from what it is and its colour, so it keeps it when it is crashed into
 const plateOf = (k, colorHex) => ((Math.imul(colorHex + 1, 2654435761) >>> 20) + k * 7);
 
+// the shade under a car: darkest between the wheels, gone a little way outside the body
+function shadeParts() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.filter = 'blur(6px)'; g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath(); g.roundRect(11, 13, 42, 102, 14); g.fill();
+  g.filter = 'blur(3px)'; g.fillStyle = 'rgba(0,0,0,.5)'; for (const x of [14, 50]) for (const y of [30, 98]) { g.beginPath(); g.ellipse(x, y, 6, 12, 0, 0, 7); g.fill(); }
+  return { geo: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }) };
+}
+
 export function createRealTraffic({ scene, loader, envTex }) {
+  const under = shadeParts(), shade = new THREE.InstancedMesh(under.geo, under.mat, 384), _sm = new THREE.Matrix4(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(); let shaded = 0;
+  shade.count = 0; shade.frustumCulled = false; shade.renderOrder = 1; scene.add(shade);
   const models = TRAFFIC_MODELS.map(def => ({ def, state: 0, built: null }));    // state 0 = not asked, 1 = loading, 2 = ready, 3 = failed
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _flip = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   function ensure(k) {
@@ -129,12 +139,13 @@ export function createRealTraffic({ scene, loader, envTex }) {
   return {
     count: TRAFFIC_MODELS.length, modelFor,
     shortFor(i) { let n = i; while (TRAFFIC_MODELS[modelFor(n)].len > 5.5) n += 7919; return modelFor(n); },     /* no buses or trucks where there is only room for a car */
-    begin() { for (const M of models) if (M.built) M.built.n = 0; },
+    begin() { shaded = 0; for (const M of models) if (M.built) M.built.n = 0; },
     // draw one car: returns false if its model is not ready yet (the caller draws the simple shape instead)
     add(k, x, y, z, yaw, colorHex, spinAngle, pitch = 0) {
       const M = models[k]; if (!ensure(k)) return false; const B = M.built; if (B.n >= CAP) return false;
       _p.set(x, y, z); _q.setFromEuler(_e.set(pitch, yaw, 0)).multiply(_flip.setFromAxisAngle(UPV, M.def.yaw));      // the nose follows the road up and down
       _m.compose(_p, _q, _s); _c.setHex(colorHex);
+      if (shaded < 384) shade.setMatrixAt(shaded++, _sm.compose(_sp.set(x, y + 0.035, z), _q, _ss.set(M.def.wid * 1.28, 1, M.def.len * 1.14)));
       const [u, v] = plateCell(plateOf(k, colorHex));
       for (const x2 of B.meshes) { x2.im.setMatrixAt(B.n, _m); if (x2.spin) x2.spin.array[B.n] = spinAngle; if (x2.cell) x2.cell.setXY(B.n, u, v); if (x2.paint) x2.im.setColorAt(B.n, _c); }
       B.n++; return true;
@@ -150,9 +161,11 @@ export function createRealTraffic({ scene, loader, envTex }) {
         const mat = x.im.material.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'wreck'; if (x.paint) mat.color.setHex(colorHex);
         const mesh = new THREE.Mesh(g, mat); mesh.castShadow = x.im.castShadow; inner.add(mesh);
       }
+      const patch = new THREE.Mesh(under.geo.clone(), under.mat.clone()); patch.position.y = 0.035; patch.scale.set(M.def.wid * 1.28, 1, M.def.len * 1.14); patch.renderOrder = 1; patch.userData.flat = true; car.add(patch);
       return car;
     },
     end() {
+      shade.count = shaded; shade.visible = shaded > 0; if (shaded) shade.instanceMatrix.needsUpdate = true;
       for (const M of models) { const B = M.built; if (!B) continue;
         for (const x of B.meshes) { x.im.count = B.n; x.im.visible = B.n > 0; if (B.n) { x.im.instanceMatrix.needsUpdate = true; if (x.spin) x.spin.needsUpdate = true; if (x.cell) x.cell.needsUpdate = true; if (x.im.instanceColor) x.im.instanceColor.needsUpdate = true; } } }
     },

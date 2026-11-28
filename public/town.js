@@ -6,7 +6,7 @@ import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
 import { villaGeo } from './scenery.js';
 import { houseModels } from './houses.js';
-import { normalFromCanvas, glossFromCanvas, houseMaterial } from './visuals.js';
+import { normalFromCanvas, glossFromCanvas, houseMaterial, weather } from './visuals.js';
 import { buildYards } from './yards.js';
 
 // shopfront atlas: [name, second line, sign colour, text colour, kind]
@@ -113,7 +113,7 @@ export function buildTown(c) {
     for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.1})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); } }, true);
   const lotTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#54565c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 6000; i++) { const v = 60 + rnd() * 70 | 0; g.fillStyle = `rgba(${v},${v},${v + 5},.5)`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
     for (let i = 0; i < 8; i++) { g.fillStyle = 'rgba(20,20,22,.18)'; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 6 + rnd() * 14, 4 + rnd() * 8, rnd() * 3, 0, 7); g.fill(); } }, true);
-  const lawnTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#69a944'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4000; i++) { g.strokeStyle = `hsl(${88 + rnd() * 30},${40 + rnd() * 25}%,${28 + rnd() * 26}%)`; const x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 3 - 1.5, y - 3 - rnd() * 4); g.stroke(); } }, true);
+  const lawnTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5b8239'; g.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { const x = (i * 97) % w, y = (i * 57) % h, r = 12 + (i * 7) % 26, gr = g.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, i % 3 ? 'rgba(48,74,30,.4)' : 'rgba(150,138,74,.38)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } for (let i = 0; i < 5200; i++) { g.strokeStyle = `hsl(${70 + rnd() * 42},${26 + rnd() * 24}%,${22 + rnd() * 28}%)`; const x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 3 - 1.5, y - 3 - rnd() * 4); g.stroke(); } }, true);
 
   const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const flatOff = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
@@ -129,7 +129,7 @@ export function buildTown(c) {
   };
   mats.fine = mats.solid;     // small details: no shadows, and only drawn from close by
   const CAST = { fine: false, shop: false, apt: true, glass: true, brick: true, modern: true, shutter: true, stone: true, ribbon: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, drive: false, path: false, neon: false };
-  for (const [name, tex, k, wall] of [['apt', aptTex, 2.6, 0.8], ['brick', brickTex, 3, 0.9], ['modern', modernTex, 2, 0.55], ['shutter', shutterTex, 2.8, 0.9], ['stone', stoneTex, 3, 0.85], ['ribbon', ribbonTex, 2, 0.5], ['glass', glassTex, 1.2]]) relief(mats[name], tex, k, wall);
+  for (const [name, tex, k, wall] of [['apt', aptTex, 2.6, 0.8], ['brick', brickTex, 3, 0.9], ['modern', modernTex, 2, 0.55], ['shutter', shutterTex, 2.8, 0.9], ['stone', stoneTex, 3, 0.85], ['ribbon', ribbonTex, 2, 0.5], ['glass', glassTex, 1.2]]) { relief(mats[name], tex, k, wall); if (name !== 'glass') weather(mats[name]); }
   relief(mats.pave, paveTex, 3); mats.path.normalMap = mats.pave.normalMap; relief(mats.lawn, lawnTex, 2.2); relief(mats.lot, lotTex, 2.5); mats.drive.normalMap = mats.lot.normalMap;
   const houseMat = houseMaterial();
   const quads = new Map();   // merged geometry per 400 m cell
@@ -1143,7 +1143,7 @@ export function buildTown(c) {
   small(G([B(1.7, 0.09, 0.5, 0, 0.45, 0, '#a8713f'), B(1.7, 0.4, 0.08, 0, 0.78, -0.24, '#a8713f'), B(0.1, 0.45, 0.45, -0.7, 0.22, 0, '#34383f'), B(0.1, 0.45, 0.45, 0.7, 0.22, 0, '#34383f')]), I.bench);
   const vend = body => { const parts = [B(1, 1.9, 0.7, 0, 0.95, 0, body), B(0.86, 1.05, 0.04, 0, 1.25, 0.36, '#dff1ff'), B(0.7, 0.18, 0.05, 0, 0.35, 0.36, '#15181c')]; for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) parts.push(B(0.09, 0.2, 0.03, -0.32 + k * 0.16, 0.95 + r * 0.32, 0.39, ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a'][(k + r) % 5])); return G(parts); };
   small(vend('#d6322c'), I.vendR); small(vend('#2160c4'), I.vendB);
-  small(G([B(3.5, 0.12, 0.95, 0, 0.06, 0.45, '#c9ced4'), B(3.5, 0.95, 0.05, 0, 0.55, 0.9, '#9fb6c8'), B(3.5, 0.07, 0.07, 0, 1.05, 0.9, '#eceff2')]), I.balcony, false, 'small');
+  small(G([B(3.5, 0.12, 0.95, 0, 0.06, 0.45, '#c9ced4'), ...Array.from({ length: 15 }, (_, i) => B(0.035, 0.95, 0.035, -1.72 + i * 0.246, 0.57, 0.9, '#2b3036')), ...[-1.73, 1.73].flatMap(x => [B(0.035, 0.07, 0.9, x, 1.05, 0.45, '#2b3036'), B(0.035, 0.95, 0.035, x, 0.57, 0.45, '#2b3036')]), B(3.5, 0.07, 0.07, 0, 1.05, 0.9, '#2b3036')]), I.balcony, false, 'small');
   small(G([B(4.2, 0.12, 1.7, 0, 2.6, 0, '#2f6d8f'), B(4, 1.6, 0.06, 0, 1.4, -0.75, '#a8c6da'), CYL(0.06, 0.06, 2.6, 6, -2, 1.3, 0.7, '#7a828b'), CYL(0.06, 0.06, 2.6, 6, 2, 1.3, 0.7, '#7a828b'), CYL(0.06, 0.06, 2.6, 6, -2, 1.3, -0.75, '#7a828b'), CYL(0.06, 0.06, 2.6, 6, 2, 1.3, -0.75, '#7a828b'), B(3.2, 0.1, 0.45, 0, 0.5, -0.45, '#a8713f'), CYL(0.05, 0.05, 2.7, 6, 2.5, 1.35, 0.7, '#9aa0a8'), CYL(0.32, 0.32, 0.06, 14, 2.5, 2.9, 0.7, '#f2c230')]), I.busstop, true, 'mid');
   instances(G([CYL(0.13, 0.18, 9, 8, 0, 4.5, 0, '#8d867a'), B(0.1, 0.1, 1.8, 0, 8.6, 0, '#5f5a52'), B(0.1, 0.1, 1.3, 0, 8.0, 0, '#5f5a52'), CYL(0.32, 0.32, 0.8, 10, 0.28, 6.9, 0, '#9aa1a8')]), stdV, I.pole, { cast: true, lod: 'mid' });
   small(G([B(0.55, 0.75, 0.45, 0, 0.9, 0, '#d6251f'), B(0.62, 0.1, 0.52, 0, 1.32, 0, '#a81c18'), CYL(0.08, 0.08, 0.55, 6, 0, 0.27, 0, '#5a5e66'), B(0.34, 0.05, 0.02, 0, 1.08, 0.23, '#111111')]), I.post);

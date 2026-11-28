@@ -18,7 +18,7 @@ export function crush(a, l, h, depth, narrow) {
   if (a >= zone || a < -0.5 || Math.abs(l) >= wide || h > 0.62 || h < -0.5) return null;
   const across = narrow ? 1 - (l / wide) * (l / wide) : 1 - ease(wide * 0.62, wide, Math.abs(l));       // a wall flattens the whole end, a post cuts a notch
   const height = (1 - ease(0.18, 0.62, h)) * ease(-0.5, -0.25, h);                                       // bumper height takes the blow
-  const c = depth * across * height * (0.86 + 0.28 * noise3(l * 2.1, h * 2.4, 0.5));
+  const c = depth * across * height * (0.92 + 0.16 * noise3(l * 1.7, h * 1.9, 0.5));
   const along = c * (1 - Math.max(0, a) / zone);
   const fold = Math.max(0, 1 - Math.abs(a - zone * 0.72) / (zone * 0.3));                                 // the one crease across the bonnet or boot lid
   const up = depth * 0.3 * across * fold * ease(0.08, 0.28, h) * (1 - ease(0.45, 0.62, h));
@@ -118,7 +118,13 @@ export function createDamage({ scene, fx, groundAt }) {
       const paintMesh = matsOf(o).some(m => m.userData?.role === 'paint'), C = g.attributes.color.array;
       inv.setFromMatrix4(o.matrixWorld).invert();
       oldP.set(P.subarray(0, count * 3)); moved.fill(0, 0, count);
-      let any = false;
+      let any = false, stiff = null;
+      if (o.name === 'plate') {                    // measured once, at its middle
+        const dx = e[12] - px, dz = e[14] - pz, k = crush(Math.max(0, dx * nx + dz * nz), dx * nz - dz * nx, e[13] - py, depth, narrow); if (!k) continue;
+        stiff = new THREE.Vector3(nx * k.along, 0, nz * k.along).applyMatrix3(inv);
+        for (let j = 0; j < count * 3; j += 3) { P[j] += stiff.x; P[j + 1] += stiff.y; P[j + 2] += stiff.z; }
+        s.dirty = true; g.attributes.position.needsUpdate = true; continue;
+      }
       for (let i = 0, j = 0; i < count; i++, j += 3) {                 // measured in the world: the packed models have uneven scales
         const x = P[j], y = P[j + 1], z = P[j + 2];
         const wy = e[1] * x + e[5] * y + e[9] * z + e[13], h = wy - py; if (h > upR || h < -upR) continue;
@@ -175,10 +181,11 @@ export function createDamage({ scene, fx, groundAt }) {
       total += strength;
       if (strength > 4) { breakLamps(body, point); const local = body.worldToLocal(point.clone()); pull = Math.max(-1, Math.min(1, pull + Math.sign(local.x) * strength / 30)); }
       dent(body, point, normal, strength, width);
-      if (strength > 8 && glass.length) {                           // the nearest window cracks, from the point closest to the blow
+      if (strength > 8 && glass.length) {
+        const sill = point.y + 0.3;   // windows are above the bonnet line                           // the nearest window cracks, from the point closest to the blow
         let best = null; const v = new THREE.Vector3();
         for (const g of glass) { const P = g.o.geometry.attributes.position; g.o.updateWorldMatrix(true, false);
-          for (let i = 0; i < P.count; i += 3) { v.fromBufferAttribute(P, i).applyMatrix4(g.o.matrixWorld); const d = v.distanceToSquared(point) + Math.random() * 0.15; if (!best || d < best.d) best = { d, g, i }; } }
+          for (let i = 0; i < P.count; i += 3) { v.fromBufferAttribute(P, i).applyMatrix4(g.o.matrixWorld); if (v.y < sill) continue; const d = v.distanceToSquared(point) + Math.random() * 0.15; if (!best || d < best.d) best = { d, g, i }; } }
         if (best) { best.g.u.uCrack.value.fromBufferAttribute(best.g.o.geometry.attributes.position, best.i); best.g.u.uSize.value = Math.min(1.1, Math.max(best.g.u.uSize.value, strength * 0.05)); }
       }
       throwBits(point, normal, vel, strength, paint);
