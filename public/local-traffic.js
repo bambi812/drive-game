@@ -28,7 +28,7 @@ export function buildLanes() {
     if (best.length < 12) return;
     const s0 = best[0].s, len = best[best.length - 1].s - s0, mid = best[best.length >> 1];
     const urban = best.filter(p => W.districtAt(p.x, p.z)).length > best.length * 0.5;
-    const dens = Float32Array.from(best, p => densityAt(p.x, p.z, kind));
+    const dens = Float32Array.from(best, p => densityAt(p.x, p.z, kind) * (kind === 'local' ? 0.3 : 1));      // back streets are quiet
     const loop = 2 * len, slots = Math.floor(loop / 1000 * PEAK / 2); if (!slots) return;      // PEAK is per km of road, the loop is twice the road
     const spacing = loop / slots, cars = [];
     for (let k = 0; k < slots; k++) cars.push({ o: (k + 0.25 + rnd() * 0.5) * spacing, u: rnd(), color: (rnd() * 8) | 0, id: (rnd() * 1e9) | 0, lag: 0, show: null });

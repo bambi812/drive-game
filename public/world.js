@@ -272,7 +272,8 @@ for (const [key, [cx, cz, r]] of Object.entries(ROUNDABOUTS)) addLane('Roundabou
 
 // nearest side road: d = distance to its centre line (Infinity beyond maxD), y = its height there, half = half width
 const SG = 32, sideGrid = new Map(), SQ = { d: Infinity, y: 0, half: SIDE_HALF };
-for (const pts of SIDE_ROADS) for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], seg = { a, b }; for (let gx = Math.floor(Math.min(a.x, b.x) / SG); gx <= Math.floor(Math.max(a.x, b.x) / SG); gx++) for (let gz = Math.floor(Math.min(a.z, b.z) / SG); gz <= Math.floor(Math.max(a.z, b.z) / SG); gz++) { const k = gx * 4096 + gz; let l = sideGrid.get(k); if (!l) sideGrid.set(k, l = []); l.push(seg); } }
+const gridLane = pts => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], seg = { a, b }; for (let gx = Math.floor(Math.min(a.x, b.x) / SG); gx <= Math.floor(Math.max(a.x, b.x) / SG); gx++) for (let gz = Math.floor(Math.min(a.z, b.z) / SG); gz <= Math.floor(Math.max(a.z, b.z) / SG); gz++) { const k = gx * 4096 + gz; let l = sideGrid.get(k); if (!l) sideGrid.set(k, l = []); l.push(seg); } } };
+SIDE_ROADS.forEach(gridLane);
 
 // ---------- open paved ground (counts as road for the tyres) ----------
 export const PLAZA = { x: 346, z: 1480, r: 80 };                                  // drift arena
@@ -364,6 +365,46 @@ export const PADS = (() => { // circular flat pads; the overlook sits beside the
   const a = roadAt(hi * ROAD.ds, 34), b = roadAt(hi * ROAD.ds, -34), c = a.z < b.z ? a : b;
   return [{ x: c.x, z: c.z, r: 22, h: ROAD.Y[hi] - 0.15, blend: 40, name: 'overlook' },
     ...GARAGES.map(g => ({ x: g.cx, z: g.cz, r: 17, h: g.y - 0.15, blend: 25, name: g.id }))];
+})();
+
+// ---------- neighbourhood streets: every district gets its own street network, so buildings stand along streets in real blocks ----------
+// per kind: [distance between streets, how far the district may be turned (rad), how much a street curves (m)]
+const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 0, 3], shopping: [72, 0.05, 5], food: [66, 0.14, 9], oldtown: [60, 0.4, 11], campus: [96, 0.1, 7], port: [110, 0.02, 0],
+  suburb: [68, 0.3, 24], town: [72, 0.25, 15], village: [80, 0.5, 19], desert: [76, 0.2, 15], ski: [70, 0.45, 17], resort: [76, 0.35, 21], villas: [86, 0.4, 25] };
+(() => {
+  const near = new Map(), key = (x, z) => Math.floor(x / 40) * 4096 + Math.floor(z / 40);
+  const know = (x, z, tx, tz) => { const k = key(x, z); let l = near.get(k); if (!l) near.set(k, l = []); l.push([x, z, tx, tz]); };
+  for (let i = 0; i < ROAD.N; i += 2) know(ROAD.X[i], ROAD.Z[i], ROAD.TX[i], ROAD.TZ[i]);
+  for (const pts of SIDE_ROADS) for (const p of pts) know(p.x, p.z, p.tx, p.tz);
+  // nearest known road point within 40 m, optionally only roads running the same way as (tx, tz)
+  const closest = (x, z, tx, tz, along = 0) => { let best = 1e9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = near.get(key(x + i * 40, z + j * 40)); if (!l) continue; for (const [px, pz, ux, uz] of l) { if (along && Math.abs(ux * tx + uz * tz) < along) continue; const d = Math.hypot(x - px, z - pz); if (d < best) best = d; } } return best; };
+  const buildable = (d, x, z) => ((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 < 0.94 && !pavedAt(x, z) && carve(x, z) < 0.02 && carve(x + 16, z) < 0.1 && carve(x - 16, z) < 0.1 && carve(x, z + 16) < 0.1 && carve(x, z - 16) < 0.1
+    && !MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 + 14 && Math.abs(z - m.z) < MALL_D / 2 + 14) && !SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r + 10) && !PADS.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 18)
+    && !GARAGES.some(g => Math.hypot(x - g.cx, z - g.cz) < 52) && !Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 22);
+  DISTRICTS.forEach((d, n) => {
+    const plan = PLAN[d.kind]; if (!plan) return; const [gap, turn, curve] = plan, rnd = mulberry(7001 + n * 131), a = (rnd() - 0.5) * 2 * turn, ux = Math.cos(a), uz = Math.sin(a), R = Math.hypot(d.rx, d.rz);
+    const lines = [];
+    for (const [fx, fz, reach, step] of [[ux, uz, R, gap], [-uz, ux, R, gap * (curve > 10 ? 1.9 : 1.35)]]) {
+      for (let o = -reach + step * (0.3 + rnd() * 0.5); o < reach; o += step * (0.9 + rnd() * 0.22)) {
+        const wl = 55 + rnd() * 60, ph = rnd() * 6.283, amp = curve * (0.4 + rnd() * 0.8), pts = [];
+        for (let t = -reach; t <= reach; t += 6) { const w = o + amp * Math.sin(t / wl + ph); pts.push([d.x + fx * t - fz * w, d.z + fz * t + fx * w]); }
+        let run = [];
+        const close = () => { if (run.length > 10) lines.push(run); run = []; };
+        for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], p = pts[Math.max(0, i - 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+          if (buildable(d, x, z) && closest(x, z, (q[0] - p[0]) / l, (q[1] - p[1]) / l, 0.72) > 36) run.push(pts[i]); else close(); }
+        close();
+      }
+    }
+    // a dead end runs on to a road that is close ahead; a street is only kept if it can be reached from the road network
+    const reachOn = (run, atEnd) => { const e = atEnd ? run[run.length - 1] : run[0], b = atEnd ? run[run.length - 4] : run[3], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, dx = (e[0] - b[0]) / l, dz = (e[1] - b[1]) / l, add = [];
+      for (let t = 4; t <= 48; t += 4) { const x = e[0] + dx * t, z = e[1] + dz * t; if (carve(x, z) > 0.05 || Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r - 3)) return; add.push([x, z]); if (closest(x, z) < 3.2) { atEnd ? run.push(...add) : run.unshift(...add.reverse()); return; } } };
+    let wait = lines, more = true;
+    while (more) { more = false; wait = wait.filter(run => {
+      reachOn(run, true); reachOn(run, false);
+      if (!run.some(([x, z]) => closest(x, z) < 5)) return true;
+      const ctrl = run.filter((_, i) => i % 4 === 0 && i < run.length - 2); ctrl.push(run[run.length - 1]);
+      addLane(d.name + ' street', 'local', ctrl); const lane = SIDE_ROADS[SIDE_ROADS.length - 1]; gridLane(lane); for (const p of lane) know(p.x, p.z, p.tx, p.tz); more = true; return false; }); }
+  });
 })();
 
 // ---------- natural relief away from the roads ----------

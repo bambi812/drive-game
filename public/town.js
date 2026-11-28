@@ -305,11 +305,20 @@ export function buildTown(c) {
     return true;
   }
   const taken = (x, z) => occ.has(key4(Math.floor(x / CELL4), Math.floor(z / CELL4)));
-  const reserve = (cx, cz, w, d, ry = 0) => footprint(cx, cz, w, d, ry, (x, z) => { occ.add(key4(Math.floor(x / CELL4), Math.floor(z / CELL4))); });
+  // exact lots (turned rectangles), so neighbours can stand wall to wall without ever overlapping
+  const rects = new Map(), RC = 40, near = (cx, cz, r, fn) => { for (let i = Math.floor((cx - r) / RC); i <= Math.floor((cx + r) / RC); i++) for (let j = Math.floor((cz - r) / RC); j <= Math.floor((cz + r) / RC); j++) if (fn(i * 8192 + j) === false) return false; return true; };
+  const rect = (cx, cz, w, d, ry) => ({ cx, cz, hw: w / 2, hd: d / 2, ux: Math.cos(ry), uz: -Math.sin(ry) });
+  const apart = (a, b) => [[a.ux, a.uz], [-a.uz, a.ux], [b.ux, b.uz], [-b.uz, b.ux]].some(([x, z]) => Math.abs((b.cx - a.cx) * x + (b.cz - a.cz) * z) >= a.hw * Math.abs(a.ux * x + a.uz * z) + a.hd * Math.abs(a.ux * z - a.uz * x) + b.hw * Math.abs(b.ux * x + b.uz * z) + b.hd * Math.abs(b.ux * z - b.uz * x) - 0.05);
+  const vacant = a => { const r = Math.hypot(a.hw, a.hd); return near(a.cx, a.cz, r, k => { const l = rects.get(k); if (l) for (const b of l) if (!apart(a, b)) return false; }); };
+  const reserve = (cx, cz, w, d, ry = 0) => {
+    const a = rect(cx, cz, w, d, ry); near(cx, cz, Math.hypot(a.hw, a.hd), k => { let l = rects.get(k); if (!l) rects.set(k, l = []); l.push(a); });
+    footprint(cx, cz, w, d, ry, (x, z) => { occ.add(key4(Math.floor(x / CELL4), Math.floor(z / CELL4))); });
+  };
   // is the lot free? if so sets H to its ground height, marks it and returns true
   function claim(cx, cz, w, d, ry = 0, spread = 1.8, road = 9.2) {
     let lo = 1e9, hi = -1e9;
-    if (!footprint(cx, cz, w, d, ry, (x, z) => { if (taken(x, z) || W.anyRoadDist(x, z, 14) < road || W.carve(x, z) > 0.15 || W.pavedAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
+    if (!vacant(rect(cx, cz, w, d, ry))) return false;
+    if (!footprint(cx, cz, w, d, ry, (x, z) => { if (W.anyRoadDist(x, z, 14) < road || W.carve(x, z) > 0.15 || W.pavedAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
     H = lo + (hi - lo) * 0.5; reserve(cx, cz, w, d, ry); return true;
   }
   // nearest free axis-aligned lot to a wanted spot
@@ -464,7 +473,7 @@ export function buildTown(c) {
 
   // ---------------------------------------------------------------- buildings along every road of every district
   const mainPts = []; for (let i = 0; i < W.ROAD.N; i += 2) mainPts.push({ x: W.ROAD.X[i], z: W.ROAD.Z[i], tx: W.ROAD.TX[i], tz: W.ROAD.TZ[i], s: i * W.ROAD.ds });
-  const streets = [mainPts, ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] !== 'ring' && W.SIDE_ROADS.kinds[i] !== 'track'), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'ring')];
+  const streets = [mainPts, ...W.SIDE_ROADS.filter((_, i) => !['ring', 'track', 'local'].includes(W.SIDE_ROADS.kinds[i])), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'ring'), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'local')];
   // one frontage lot: p on the road, side = which side. Returns the length used along the road.
   function frontage(kind, p, side) {
     const nx = -p.tz * side, nz = p.tx * side, ry = Math.atan2(-nx, -nz), spot2 = off => [p.x + nx * off, p.z + nz * off];
@@ -485,31 +494,33 @@ export function buildTown(c) {
     const [x, z] = spot2(17); return home(x, z, ry, kind) ? 13.5 : 0;                // suburb, ski, desert
   }
   for (const road of streets) for (const side of [-1, 1]) {
-    let next = 0, along = 0, prev = null;
-    for (const p of road) {
-      if (prev) along += Math.hypot(p.x - prev.x, p.z - prev.z); prev = p; if (along < next) continue;
-      const d = W.districtAt(p.x, p.z, 1.12); if (!d) { next = along + 8; continue; }
-      const used = frontage(d.kind, p, side); next = along + (used || 4);
+    let next = 0, along = 0;
+    for (let i = 0; i + 1 < road.length; i++) {          // walked in 1 m steps, so shops can stand shoulder to shoulder
+      const a = road[i], b = road[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z);
+      for (; next < along + len; ) {
+        const f = (next - along) / len, p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f };
+        const d = W.districtAt(p.x, p.z, 1.12); if (!d) { next += 8; continue; }
+        next += frontage(d.kind, p, side) || 1.5;
+      }
+      along += len;
     }
   }
-  // behind the front rows: more blocks, so a district is full and not a single line of houses
+  // the middle of the blocks: nothing there faces a street, so it is yards, gardens and car parks (towers and port sheds may stand there)
+  const BACK = { downtown: 34, business: 46, casino: 44, port: 34, campus: 40, shopping: 17, food: 17, oldtown: 16, villas: 18, resort: 13, ski: 12, village: 14, town: 13, suburb: 12, desert: 15 };
   for (const d of W.DISTRICTS) {
-    const step = { downtown: 34, business: 50, casino: 42, port: 34, villas: 30, campus: 44, airfield: 0, shopping: 26, food: 22, oldtown: 20, resort: 22, ski: 20, village: 24, town: 22, suburb: 19, desert: 22 }[d.kind];
-    if (!step) continue;
+    const step = BACK[d.kind]; if (!step) continue;
+    const kinds = d.kind === 'desert' || d.kind === 'casino' || d.kind === 'resort' || d.kind === 'villas' ? I.palm : d.kind === 'ski' ? I.pine : I.tree;
     for (let x = d.x - d.rx; x <= d.x + d.rx; x += step) for (let z = d.z - d.rz; z <= d.z + d.rz; z += step) {
       if (((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 > 1) continue;
-      const px = x + R(-3, 3), pz = z + R(-3, 3); if (taken(px, pz)) continue;
-      const q = W.roadQuery(px, pz, 200), face = ((rnd() * 4) | 0) * PI / 2, roll = rnd(); void q;
-      if (roll < 0.1) { if (claim(px, pz, 22, 18, 0, 2)) carPark(px - 11, pz - 9, px + 11, pz + 9, 0.6); continue; }
-      if (roll < 0.2) { if (W.anyRoadDist(px, pz, 14) > 11 && W.carve(px, pz) < 0.1) { for (let k = 0; k < 4; k++) { const tx = px + R(-7, 7), tz = pz + R(-7, 7); if (!taken(tx, tz) && W.anyRoadDist(tx, tz, 12) > 9.5) (d.kind === 'desert' || d.kind === 'casino' || d.kind === 'resort' ? I.palm : d.kind === 'ski' ? I.pine : I.tree).push({ x: tx, y: W.terrainH(tx, tz) - 0.2, z: tz, ry: R(0, 6), sx: R(0.5, 0.75) }); } } continue; }
-      if (d.kind === 'downtown') tallOne(px, pz, snap4(R(18, 24)), Math.round(R(10, 34)), rnd() < 0.75 ? 'glass' : 'apt');
-      else if (d.kind === 'business') tallOne(px, pz, snap4(R(18, 28)), Math.round(R(4, 14)), 'glass');
-      else if (d.kind === 'casino') casino(px, pz, snap4(R(18, 28)), Math.round(R(7, 18)));
-      else if (d.kind === 'port') { if (roll < 0.3) crane(px, pz); else if (roll < 0.65) containers(px, pz); else warehouse(px, pz, face); }
-      else if (d.kind === 'villas') villa(px, pz, face);
-      else if (d.kind === 'campus') tallOne(px, pz, 20, Math.round(R(2, 5)), 'apt');
-      else if (d.kind === 'shopping' || d.kind === 'food' || d.kind === 'oldtown') { const type = pick(d.kind === 'food' ? [...FOOD, ...CAFES] : ANY), w = R(9, 13); if (claim(px, pz, w, 11, face, 1.8)) shop(px, pz, face, w, type, (rnd() * 3) | 0); }
-      else home(px, pz, face, d.kind);
+      const px = x + R(-step * 0.35, step * 0.35), pz = z + R(-step * 0.35, step * 0.35), roll = rnd(); if (taken(px, pz) || W.carve(px, pz) > 0.1) continue;
+      if (d.kind === 'downtown' && roll < 0.6) { if (tallOne(px, pz, snap4(R(18, 24)), Math.round(R(8, 34)), rnd() < 0.7 ? 'glass' : 'apt')) continue; }
+      else if (d.kind === 'business' && roll < 0.55) { if (tallOne(px, pz, snap4(R(18, 28)), Math.round(R(4, 14)), 'glass')) continue; }
+      else if (d.kind === 'casino' && roll < 0.55) { if (casino(px, pz, snap4(R(18, 28)), Math.round(R(7, 18)))) continue; }
+      else if (d.kind === 'campus' && roll < 0.5) { if (tallOne(px, pz, 20, Math.round(R(2, 5)), 'apt')) continue; }
+      else if (d.kind === 'port') { if (roll < 0.15) crane(px, pz); else if (roll < 0.55) containers(px, pz); else if (roll < 0.9) warehouse(px, pz, 0); continue; }
+      else if (['downtown', 'business', 'shopping', 'food', 'oldtown'].includes(d.kind) && roll < 0.35) { if (claim(px, pz, 19, 15, 0, 2)) { carPark(px - 9.5, pz - 7.5, px + 9.5, pz + 7.5, 0.55); continue; } }
+      // a garden tree or two
+      for (let k = 0; k < 2; k++) { const tx = px + R(-5, 5), tz = pz + R(-5, 5); if (!taken(tx, tz) && W.anyRoadDist(tx, tz, 12) > 10 && W.carve(tx, tz) < 0.1) kinds.push({ x: tx, y: W.terrainH(tx, tz) - 0.2, z: tz, ry: R(0, 6), sx: R(0.38, 0.7) }); }
     }
   }
   const builtHomes = homeAt.map(a => a.length);

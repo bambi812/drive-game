@@ -60,11 +60,12 @@ function roadPaths() {
   if (paths) return paths; const mk = (lists, closed) => { const p = new Path2D(); for (const pts of lists) { pts.forEach((q, i) => (i ? p.lineTo(q.x, q.z) : p.moveTo(q.x, q.z))); if (closed) p.closePath(); } return p; };
   const main = []; for (let i = 0; i < W.ROAD.N; i += 2) main.push({ x: W.ROAD.X[i], z: W.ROAD.Z[i] });
   const of = (...kinds) => mk(W.SIDE_ROADS.filter((_, i) => kinds.includes(W.SIDE_ROADS.kinds[i])));
-  return paths = { main: mk([main], true), bridge: mk(W.BRIDGES.map(b => b.pts)), streets: of('street', 'ring'), highway: of('highway'), climb: of('pass'), strip: of('strip'), track: of('track') };
+  return paths = { main: mk([main], true), bridge: mk(W.BRIDGES.map(b => b.pts)), local: of('local'), streets: of('street', 'ring'), highway: of('highway'), climb: of('pass'), strip: of('strip'), track: of('track') };
 }
 function drawRoads(g, k, wide) {          // g is already in world coordinates, k = pixels per metre
   const P = roadPaths(), px = v => v * wide / k; g.lineJoin = g.lineCap = 'round';
   g.strokeStyle = '#ff7a00'; g.lineWidth = px(14); g.stroke(P.bridge);
+  g.strokeStyle = '#d6d8dc'; g.lineWidth = px(2.4); g.stroke(P.local);          // neighbourhood streets: thin, under the named roads
   for (const [path, w] of [[P.streets, 7], [P.highway, 8.5], [P.climb, 8], [P.strip, 8.5], [P.track, 9], [P.main, 10]]) { g.strokeStyle = '#141a24'; g.lineWidth = px(w); g.stroke(path); }
   for (const [path, color, w] of [[P.streets, '#f6f4ec', 4], [P.highway, '#ffe08a', 5.4], [P.climb, '#ff9a4d', 5], [P.strip, '#ff6fd0', 5.4], [P.track, '#ff5252', 6], [P.main, '#ffd257', 6.6]]) { g.strokeStyle = color; g.lineWidth = px(w); g.stroke(path); }
 }
@@ -72,7 +73,7 @@ function drawRoads(g, k, wide) {          // g is already in world coordinates, 
 const at = s => W.roadAt(s);
 const zonePts = DRIFT_ZONES.map(z => { const pts = []; for (let s = z.s0; s <= z.s1 + (z.s1 < z.s0 ? W.ROAD_LEN : 0); s += 10) { const p = at(s); pts.push({ x: p.x, z: p.z }); } return { name: z.name, pts }; });
 const city = (name, type, x, z) => ({ type, name, x, z });
-const ROAD_NAMES = W.SIDE_ROADS.names.map((name, i) => ({ name, pts: W.SIDE_ROADS[i] })).filter((r, i, all) => W.SIDE_ROADS.kinds[i] !== 'ring' && all.findIndex(o => o.name === r.name) === i);
+const ROAD_NAMES = W.SIDE_ROADS.names.map((name, i) => ({ name, pts: W.SIDE_ROADS[i] })).filter((r, i, all) => !['ring', 'local'].includes(W.SIDE_ROADS.kinds[i]) && all.findIndex(o => o.name === r.name) === i);
 const longest = name => ROAD_NAMES.map(r => r.name).includes(name) ? W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.names[i] === name).sort((a, b) => b.length - a.length)[0] : null;
 for (const r of ROAD_NAMES) r.pts = longest(r.name);
 const mid = name => { const P = longest(name); return P[(P.length / 2) | 0]; };

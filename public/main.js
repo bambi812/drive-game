@@ -108,7 +108,7 @@ const waterNormal = (() => { const s = 256, c = document.createElement('canvas')
 // ---------------------------------------------------------------- terrain (chunked, vertex-coloured)
 const H = TERRAIN.H, D = TERRAIN.D, hAt = (i, j) => H[Math.min(NX - 1, Math.max(0, i)) + Math.min(NZ - 1, Math.max(0, j)) * NX];
 const C = hex => new THREE.Color(hex);
-const col = { dry: C(0x9d9a55), grass: C(0x6f9a41), grass2: C(0x467331), dark: C(0x3a7035), sand: C(0xe2cc96), wet: C(0xc9b47c), shallow: C(0xd9cc94), deep: C(0x2b8fa6), rock: C(0x8d867c), alpine: C(0x7f8f58), pale: C(0xa9a78e), city: C(0xbfc3ca), lawn: C(0x62c24d), gravel: C(0x9c917e), stone: C(0xcfc8b8), snow: C(0xf4f7fb), desert: C(0xd8b274), desert2: C(0xc89a5c), mesa: C(0xa8603a), dock: C(0x9a968c) };
+const col = { dry: C(0x9d9a55), grass: C(0x6f9a41), grass2: C(0x467331), dark: C(0x3a7035), sand: C(0xe2cc96), wet: C(0xc9b47c), shallow: C(0xd9cc94), deep: C(0x2b8fa6), rock: C(0x8d867c), alpine: C(0x7f8f58), pale: C(0xa9a78e), city: C(0x878a85), lawn: C(0x62c24d), gravel: C(0x9c917e), stone: C(0xcfc8b8), snow: C(0xf4f7fb), desert: C(0xd8b274), desert2: C(0xc89a5c), mesa: C(0xa8603a), dock: C(0x9a968c) };
 const tmp = new THREE.Color(), sand = new THREE.Color(), SPLAT = [1, 0, 0, 0];
 function terrainColor(i, j, o) {
   const x = BOUNDS.x0 + i * CELL, z = BOUNDS.z0 + j * CELL, h = H[o], d = Math.min(D[o], TERRAIN.DS[o] + 1);   // gravel verges along every road
@@ -222,9 +222,35 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   for (const [list, mat] of [[lanes, laneMat], [verges, vergeMat]]) { for (const m of list) scene.remove(m); const m = new THREE.Mesh(mergeGeometries(list.map(m => m.geometry)), mat); m.receiveShadow = true; scene.add(m); } }
 // intersections: one paved surface where roads meet (main loop, side roads and city avenues)
 { const mainPts = []; for (let i = 0; i <= ROAD.N; i++) { const k = i % ROAD.N; mainPts.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k] }); }
-  const roads = [{ pts: mainPts, half: W.ROAD_HALF, shoulder: 1.6, closed: true, rank: 3 }, ...W.SIDE_ROADS.map((pts, i) => ({ pts, half: W.SIDE_HALF, rank: 1 + i / 100 }))];
+  const roads = [{ pts: mainPts, half: W.ROAD_HALF, shoulder: 1.6, closed: true, rank: 3 }, ...W.SIDE_ROADS.map((pts, i) => ({ pts, half: W.SIDE_HALF, rank: W.SIDE_ROADS.kinds[i] === 'local' ? 0.5 + i / 1e5 : 1 + i / 1000 }))];
   const plain = asphaltTextures(true), asphalt = new THREE.MeshStandardMaterial({ map: plain.map, roughnessMap: plain.rough, roughness: 1, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   buildJunctions({ scene, roads, asphalt, paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
+// pavements with a kerb along every road inside a district, and zebra crossings where one stops at a side street
+{ const walkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8f9092'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 150 + Math.random() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speckle(g, w, h, 700, .12); });
+  const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95, side: THREE.DoubleSide }), zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  const cells = new Map(), cell = (mat, x, z) => { const k = mat + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { mat, pos: [], uv: [], idx: [] }); return c; };
+  const quad = (c, v) => { const o = c.pos.length / 3; for (const [x, y, z] of v) { c.pos.push(x, y, z); c.uv.push(x / 2.4, z / 2.4); } c.idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); };
+  const main = []; for (let i = 0; i <= ROAD.N; i += 2) { const k = i % ROAD.N; main.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k], tx: ROAD.TX[k], tz: ROAD.TZ[k] }); }
+  const town = p => { const d = W.districtAt(p.x, p.z, 1.02); return d && d.kind !== 'airfield' && W.carve(p.x, p.z) < 0.2; };
+  for (const [pts, half] of [[main, W.ROAD_HALF], ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] !== 'ring' && W.SIDE_ROADS.kinds[i] !== 'track').map(p => [p, W.SIDE_HALF])]) {
+    const at = (p, lat, up) => [p.x - p.tz * lat, p.y + (p.cross || 0) * lat + up, p.z + p.tx * lat], inner = half + 0.3;
+    const wide = p => ['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown'].includes(W.districtAt(p.x, p.z, 1.02)?.kind) ? 11.2 : half + 3.1;   // in the shop streets the pavement runs up to the shop fronts
+    const dense = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 2)); for (let k = 0; k < n; k++) { const f = k / n; dense.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f, cross: (a.cross || 0) + ((b.cross || 0) - (a.cross || 0)) * f }); } }
+    let lastZebra = -99;
+    for (const side of [-1, 1]) {
+      let prev = null;
+      dense.forEach((p, i) => {
+        const outer = town(p) ? wide(p) : 0, free = outer > 0 && [inner, (inner + outer) / 2, outer].every(l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; });
+        if (free && prev) { const c = cell('walk', p.x, p.z), po = wide(prev); quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
+          quad(c, [at(prev, side * inner, -0.05), at(prev, side * inner, 0.11), at(p, side * inner, -0.05), at(p, side * inner, 0.11)]); quad(c, [at(prev, side * po, -0.3), at(prev, side * po, 0.11), at(p, side * outer, -0.3), at(p, side * outer, 0.11)]); }
+        // the pavement stops here: paint a crossing a few metres back
+        if (side > 0 && !free && prev && town(p) && i > 6 && i - lastZebra > 14) { const q = dense[i - 4]; lastZebra = i; if (town(q) && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
+            for (let l = -half + 0.6; l < half - 0.5; l += 1.2) quad(c, [at(q, l, 0.07), at(q, l + 0.55, 0.07), at(r, l, 0.07), at(r, l + 0.55, 0.07)]); } }
+        prev = free ? p : null;
+      });
+    }
+  }
+  for (const c of cells.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2)); g.setIndex(c.idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, c.mat === 'walk' ? walkMat : zebraMat); m.receiveShadow = true; scene.add(m); } }
 const AVY = W.ground(W.PLAZA.x, W.PLAZA.z) + 0.06;
 { const plaza = new THREE.Mesh(new THREE.CircleGeometry(W.PLAZA.r, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#44464c'; g.fillRect(0, 0, w, h); speckle(g, w, h, 8000, .2);
     g.strokeStyle = '#f2f2ee'; g.lineWidth = 6; for (const r of [60, 120, 190, 240]) { g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.stroke(); } g.fillStyle = '#f2c230'; for (let a = 0; a < 12; a++) { g.save(); g.translate(w / 2, h / 2); g.rotate(a * Math.PI / 6); g.fillRect(122, -3, 60, 6); g.restore(); } }, false), roughness: .9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
