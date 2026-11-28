@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { houseGeo, villaGeo } from './scenery.js';
+import { buildYards } from './yards.js';
 
 // shopfront atlas: [name, second line, sign colour, text colour, kind]
 const SHOPS = [
@@ -668,7 +669,8 @@ export function buildTown(c) {
     return best;
   }
   function driveway([ax, az], [bx, bz], wide = 4.2) {
-    const len = Math.hypot(bx - ax, bz - az); if (len < 1) return; const n = Math.ceil(len / 3), nx = -(bz - az) / len * wide / 2, nz = (bx - ax) / len * wide / 2;
+    const len = Math.hypot(bx - ax, bz - az); if (len < 1) return;
+    reserve((ax + bx) / 2, (az + bz) / 2, wide, len, Math.atan2(bx - ax, bz - az)); const n = Math.ceil(len / 3), nx = -(bz - az) / len * wide / 2, nz = (bx - ax) / len * wide / 2;
     for (let k = 0; k < n; k++) { const p = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x0, z0] = p(k / n), [x1, z1] = p((k + 1) / n);
       const v = [[x0 - nx, z0 - nz], [x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz]].map(([x, z]) => [x, W.terrainH(x, z) + 0.08, z]), tri = [v[0], v[1], v[2], v[0], v[2], v[3]];
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tri.flatMap(q => [q[0] / 8, q[2] / 8]), 2)); g.computeVertexNormals(); add('drive', x0, z0, paint(g, '#e8e8ea')); }
@@ -689,18 +691,20 @@ export function buildTown(c) {
   // a strip of ground laid on the slope (driveways, front paths, lawns)
   const drape = (mat, cx, cz, ry, lx, lz, w, d, col) => { const g = paint(new THREE.PlaneGeometry(w, d, 1, 3).rotateX(-PI / 2).translate(lx, 0, lz).rotateY(ry).translate(cx, 0, cz), col), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, W.terrainH(p.getX(i), p.getZ(i)) + 0.07); add(mat, cx, cz, g); };
   const homeAt = homes.map(() => []), villas = [villaGeo('#f6f1e6', '#8f4636'), villaGeo('#e9d9bd', '#3b4654'), villaGeo('#dfe6ea', '#2f3338')], villaAt = villas.map(() => []);
+  const plots = [];
   function home(cx, cz, ry, kind) {
     const k = kind === 'ski' ? 3 : kind === 'desert' ? 4 : kind === 'resort' ? (rnd() < 0.5 ? 0 : 2) : pick(TOWN_HOMES), garage = HAS_GARAGE[k];
     const [mx, mz] = at(cx, cz, ry, garage ? 1.6 : 0, 0);                   // the middle of the plot; the garage hangs off one side of the house
     if (!claim(mx, mz, garage ? 12 : 9.6, 9.2, ry, 2.2)) return false;
     homeAt[k].push({ x: cx, y: H - 0.2, z: cz, ry }); solidRect(cx, cz, 8, 7, ry);
+    plots.push({ mx, mz, ry, w: garage ? 12 : 9.6, depth: 9.2, kind: W.districtAt(cx, cz, 1.12)?.kind || 'village' });
     if (garage) { const [gx, gz] = at(cx, cz, ry, 5.65, -0.3); solidRect(gx, gz, 3.3, 5.8, ry); drape('lot', cx, cz, ry, 5.65, 5.4, 2.9, 5.8, '#c9cbcf'); }
     drape('pave', cx, cz, ry, 0, 6, 1.3, 4.6, '#e4ded2');
     if (kind !== 'desert' && kind !== 'ski') for (const s of rnd() < 0.6 ? [-1, 1] : []) { const [hx, hz] = at(cx, cz, ry, s < 0 ? -4.9 : garage ? 7.7 : 4.9, 3); add('solid', hx, hz, place(B(0.1, 0.12, 6.2, 0, 0.55, 0, '#e4e1d8'), hx, hz, ry, 0, 0.25, 0)); for (let z = -3; z <= 3; z += 1) add('solid', hx, hz, place(B(0.12, 0.85, 0.12, 0, 0.2, z, '#e4e1d8'), hx, hz, ry, 0, 0.1, 0)); }
     if (rnd() < 0.5) { const [x, z] = at(cx, cz, ry, rnd() < 0.5 ? -6.5 : garage ? 9.5 : 6.5, 1); if (!taken(x, z) && W.anyRoadDist(x, z, 10) > 8.5) (kind === 'resort' ? I.palm : kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.2, z, ry: R(0, 6), sx: R(0.45, 0.7) }); }
     return true;
   }
-  function villa(cx, cz, ry) { if (!claim(cx, cz, 18, 16, ry, 2.4)) return false; const k = (rnd() * 3) | 0; villaAt[k].push({ x: cx, y: H + 0.1, z: cz, ry }); solidRect(cx, cz, 11, 11, ry); return true; }
+  function villa(cx, cz, ry) { if (!claim(cx, cz, 18, 16, ry, 2.4)) return false; const k = (rnd() * 3) | 0; villaAt[k].push({ x: cx, y: H + 0.1, z: cz, ry }); solidRect(cx, cz, 11, 11, ry); plots.push({ mx: cx, mz: cz, ry, w: 18, depth: 16, kind: 'villas' }); return true; }
   function tallOne(cx, cz, w, floors, kind) { if (!claim(cx, cz, w + 4, w + 4, 0, 2.6, 10)) return false; tower(cx, cz, w, w, floors, kind); return true; }
   const NEON = ['LUCKY STAR', 'GOLDEN SANDS', 'MIRAGE', 'ROYAL FLUSH', 'NEON PALMS', 'JACKPOT', 'DIAMOND', 'OASIS CLUB', 'STARLIGHT', 'CASINO ROYAL'];
   let neon = 0;
@@ -766,6 +770,8 @@ export function buildTown(c) {
       along += len;
     }
   }
+  const yards = buildYards({ add, claim, taken, paint, merge, instances, stdV, solidAdd: c.solidAdd, trees: { broad: I.tree, pine: I.pine, palm: I.palm }, cars: I.car });
+  for (const p of plots) yards.backYard(p);
   // the middle of the blocks: nothing there faces a street, so it is yards, gardens and car parks (towers and port sheds may stand there)
   const BACK = { downtown: 34, business: 46, casino: 44, port: 34, campus: 40, shopping: 17, food: 17, oldtown: 16, villas: 18, resort: 13, ski: 12, village: 14, town: 13, suburb: 12, desert: 15 };
   for (const d of W.DISTRICTS) {
@@ -875,6 +881,12 @@ export function buildTown(c) {
     if (!W.inCity(px, pz) || W.districtAt(px, pz) || W.parkAt(px, pz) || W.fbm(px / 75, pz / 75) < 0.52) continue;
     if (taken(px, pz) || W.anyRoadDist(px, pz, 18) < 12 || W.carve(px, pz) > 0.1 || W.terrainH(px, pz) < 1.8 || W.pavedAt(px, pz)) continue;
     H = W.terrainH(px, pz); tree(px, pz, R(0.55, 0.9)); }
+
+  // whatever is still bare between the buildings
+  { const near = new Map(), CELL = 50;
+    for (const road of streets) for (const p of road) { const k = Math.floor(p.x / CELL) * 8192 + Math.floor(p.z / CELL); let l = near.get(k); if (!l) near.set(k, l = []); l.push(p); }
+    yards.fill((x, z) => { let best = 1e9, a = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of near.get((Math.floor(x / CELL) + i) * 8192 + Math.floor(z / CELL) + j) || []) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; a = Math.atan2(p.tx, p.tz); } } return a; });
+    yards.finish(); }
 
   // homes added along the open road
   homes.forEach((g, i) => instances(g, stdV, homeAt[i].splice(builtHomes[i]), { receive: true }));
