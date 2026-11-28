@@ -368,6 +368,7 @@ function carsForPeople(c) {
   cars.push({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, hl: h.hl, hw: h.hw, vx: driving ? c.u * sy + c.v * cy : 0, vz: driving ? c.u * cy - c.v * sy : 0,
     hit: speed => { if (!driving || !c.b) return; const keep = 1 - Math.min(0.1, speed * 0.004); c.b.vel[0] *= keep; c.b.vel[2] *= keep; shake = Math.max(shake, Math.min(0.5, speed / 30)); if (au) au.crash(Math.min(0.35, speed / 60)); },
     block: driving ? (x, z, r) => { const ct = satObb(hullPose(c, h), { x, z, fx: 0, fz: 1, hl: r, hw: r }); if (ct) { ct.width = 0.5; resolveHit(c, player.spec, ct, [0, 0, 0], undefined, 0, 1); } } : null });
+  for (const w of wrecks.all()) cars.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, hl: 2.2, hw: 0.95, vx: w.vx, vz: w.vz });
   net.remotes.forEach(r => { const t = r.tgt, P = r.pos; if (!t || !P || t.ft) return; const s = Math.sin(P.yaw), k = Math.cos(P.yaw); cars.push({ x: P.x, y: P.y, z: P.z, yaw: P.yaw, hl: 2.1, hw: 0.92, vx: t.u * s + t.v * k, vz: t.u * k - t.v * s }); });
   return cars;
 }
@@ -981,7 +982,7 @@ function netFrame(dt, c) {
   }
   // cars on all the other roads
   wrecks.update(Math.min(dt, 0.05), camera.position);
-  const inRoad = [walker?.active ? walker : c, ...wrecks.all()];
+  const inRoad = [walker?.active ? walker : c, ...wrecks.all(), ...pedestrians.down];
   if (mode === 'drive' && !garage.open) for (const w of wrecks.all()) if (Math.abs(w.x - c.x) < 6 && Math.abs(w.z - c.z) < 6 && Math.abs(w.y - c.y) < 2) { const ct = hitCar(c, player.spec, w.x, w.z, w.yaw, w.vx, w.vz, w.mass); if (ct && ct.speed > 1.5) wrecks.strike(w.key, w, ct); }
   if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 86400, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
     if (wrecks.has(car)) return;

@@ -3,7 +3,7 @@
 // holding a phone, talking with their hands, hands at rest.
 import * as THREE from 'three';
 import { personParts, HIP, THIGH, UPPER, LEG_X, ARM_X, ARM_Y } from './people.js';
-import { BODY, FAST, touches, launch, advance } from './knockdown.js';
+import { BODY, FAST, touches, launch, advance, newMind, think } from './knockdown.js';
 
 const LOOKS = [
   { shirt: '#2f6fd0', pants: '#262d3a' },
@@ -36,35 +36,45 @@ export function createPedestrianView({ scene, merge, paint, material, peds, grou
   const root = new THREE.Matrix4(), part = new THREE.Matrix4(), limb = new THREE.Matrix4(), tmp = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const tipQ = new THREE.Quaternion(), axis = new THREE.Vector3(), hip = new THREE.Vector3();
   const bodies = [], fallen = new Set();           // bodies: people standing near the player [x, y, z], for someone on foot to bump into
+  const down = [], scares = [];                    // down: where people lie or fly right now [{x, z}], for drivers to stop at
   const joint = (out, parent, x, y, z, rx, rz = 0) => { out.makeTranslation(x, y, z); if (rz) out.multiply(tmp.makeRotationZ(rz)); out.multiply(tmp.makeRotationX(rx)); return out.premultiply(parent); };
 
   return {
-    bodies,
+    bodies, down,
     // t = shared time (s); cam = camera position; cars = [{x, y, z, yaw, hl, hw, vx, vz, mine, hit(speed), block(x, z)}]
     update(t, dt, cam, cars, me, range) {
-      list.length = 0; bodies.length = 0;
+      list.length = 0; bodies.length = 0; down.length = 0;
       // the knocked-down fly, lie, get up and walk back
       for (const p of fallen) {
         const m = memo.get(p); peds.where(p, t, o);
-        if (!advance(m.fall, Math.min(dt, 0.05), ground, wall, o.x, o.z)) { m.fall = null; fallen.delete(p); }
+        const was = m.fall.phase;
+        if (!advance(m.fall, Math.min(dt, 0.05), ground, wall, o.x + m.mind.ox, o.z + m.mind.oz)) { m.fall = null; fallen.delete(p); continue; }
+        if (m.fall.phase !== 'back') down.push({ x: m.fall.x, z: m.fall.z });
+        if (was === 'up' && m.fall.phase === 'back') m.angry = 2.6;          // back on their feet and not happy about it
       }
       for (const p of peds.near(cam.x, cam.z, range)) {
         peds.where(p, t, o); let m = memo.get(p);
-        if (!m) memo.set(p, m = { yaw: Math.atan2(o.fx, o.fz), fall: null });
-        const f = m.fall, x = f ? f.x : o.x, y = f ? f.y : o.y, z = f ? f.z : o.z, d = (x - cam.x) ** 2 + (z - cam.z) ** 2;
+        if (!m) memo.set(p, m = { yaw: Math.atan2(o.fx, o.fz), fall: null, angry: 0, walked: 0, mind: newMind(0.12 + (p.phase % 1) * 0.35) });
+        const f = m.fall;
+        if (!f) {
+          for (const s of scares) if (Math.hypot(o.x + m.mind.ox - s.x, o.z + m.mind.oz - s.z) < 13) { m.mind.scare = 3 + (p.phase % 2); m.mind.sx = s.x; m.mind.sz = s.z; }
+          think(m.mind, Math.min(dt, 0.05), o.x, o.y, o.z, cars, wall); m.walked += Math.hypot(m.mind.vx, m.mind.vz) * dt;
+        }
+        const x = f ? f.x : o.x + m.mind.ox, y = f ? f.y : o.y, z = f ? f.z : o.z + m.mind.oz, d = (x - cam.x) ** 2 + (z - cam.z) ** 2;
         if (d >= range * range) continue;
         list.push([d, p]);
         if (f && f.phase !== 'back') continue;
         for (const c of cars) {
           if (!touches(c, x, y, z)) continue;
           const speed = Math.hypot(c.vx, c.vz);
-          if (speed > FAST) { m.fall = launch(c, x, y, z); fallen.add(p); c.hit?.(speed); }
-          else c.block?.(x, z, BODY);
+          if (speed > FAST) { m.fall = launch(c, x, y, z); fallen.add(p); c.hit?.(speed); scares.push({ x, z, born: true }); }
+          else if (speed > 0.4) c.block?.(x, z, BODY);
           break;
         }
         if (!m.fall && Math.abs(x - me.x) < 4 && Math.abs(z - me.z) < 4) bodies.push([x, y, z]);
       }
       list.sort((a, b) => a[0] - b[0]);
+      for (let i = scares.length - 1; i >= 0; i--) if (scares[i].born) scares[i].born = false; else scares.splice(i, 1);          // heard by everyone once
       for (const s of sets) s.n = s.f = 0;
       let phones = 0;
       for (const [d2, p] of list) {
@@ -72,6 +82,9 @@ export function createPedestrianView({ scene, merge, paint, material, peds, grou
         if (!close && set.f >= FAR) continue;
         peds.where(p, t, o);
         const m = memo.get(p), fall = m.fall, down = fall && fall.phase !== 'back';
+        const spooked = !fall && Math.hypot(m.mind.vx, m.mind.vz);
+        if (!fall) { o.x += m.mind.ox; o.z += m.mind.oz; if (spooked > 0.3) { o.fx = m.mind.vx / spooked; o.fz = m.mind.vz / spooked; o.v = spooked; o.step = m.walked; o.doing = spooked > 2.2 ? 'run' : 'walk'; } }
+        m.angry = Math.max(0, m.angry - dt);
         if (fall) { o.x = fall.x; o.y = fall.y; o.z = fall.z; o.doing = fall.phase === 'back' ? 'walk' : fall.phase; o.v = fall.phase === 'back' ? 1.4 : 0; o.step = fall.phase === 'back' ? t * 1.4 : 0; o.fx = fall.dirx; o.fz = fall.dirz; }
         const want = down ? m.yaw : Math.atan2(o.fx, o.fz);
         m.yaw += Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw)) * Math.min(1, dt * 6);          // people turn, they do not snap round
@@ -103,6 +116,7 @@ export function createPedestrianView({ scene, merge, paint, material, peds, grou
           if (air) { arm = -1.9 + flail * side * 0.9; elbow = -0.5; out = 0.7; }
           else if (lying) { arm = -0.3; elbow = -0.5; out = 1.15 - k * 0.5; }
           else if (down) { arm = -0.9 * Math.sin(fall.tip); elbow = -0.6; out = 0.25; }          // pushing up off the ground
+          else if (m.angry > 0 && k === 1) { arm = -2.3; elbow = -0.9 + Math.sin(t * 13) * 0.5; out = 0.2; }          // a raised fist
           else if (run) elbow = -1.5;
           else if (holding) { arm = -0.35; elbow = -1.65; out = 0.03; }
           else if (o.doing === 'chat' && k === ((p.look >> 1) & 1)) { const g = Math.max(0, Math.sin(t * 1.3 + p.phase * 2)); arm = -0.15 - g * 0.3; elbow = -0.4 - g * (1.1 + Math.sin(t * 5 + p.phase) * 0.2); }

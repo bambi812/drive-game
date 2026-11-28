@@ -120,7 +120,7 @@ export function buildLanes() {
     const kept = new Map(), lawful = D => { let ok = kept.get(D); if (ok !== undefined) return ok; ok = true; const a = {}; let prev = (along(T, 0, a).q - D + loop) % loop;
       for (let tau = 0.2; ok && tau < T.total + 0.2; tau += 0.2) { const q = (along(T, tau % T.total, a).q - D + loop) % loop; for (const s of stops) if (prev <= s.q + 1.5 && q > s.q + 1.5 && q - prev < 20 && (stateOf(s.sig, s.group, start + tau) === 'red' || stateOf(s.sig, s.group, start + tau - 0.2) === 'red')) ok = false; prev = q; } kept.set(D, ok); return ok; };
     gaps.forEach((gap, n) => {
-      const car = extra => ({ o: start + gap, u: rnd(), color: (rnd() * 8) | 0, id: (rnd() * 1e9) | 0, lag: 0, show: null, trail: 0, lead: null, held: -1, aside: (rnd() - 0.5) * 0.5, ...extra });
+      const car = extra => ({ o: start + gap, u: rnd(), color: (rnd() * 8) | 0, id: (rnd() * 1e9) | 0, lag: 0, sw: 0, show: null, trail: 0, lead: null, held: -1, aside: (rnd() - 0.5) * 0.5, ...extra });
       const lead = car(); lane.cars.push(lead);
       const r = rnd(), behind = r < 0.35 ? 0 : r < 0.75 ? 1 : 2; if (!behind) return;
       const space = gaps.length > 1 ? room((gaps[(n + 1) % gaps.length] - gap + T.total) % T.total) : loop;
@@ -135,10 +135,36 @@ export function buildLanes() {
 
 // call every frame. t = shared time (s). amount 0..1.6 scales how busy it is. me = {x, z} of the player.
 // draw(car, pos, speed) is called for every car within `range` of the camera.
+// how a driver copes with what is on the road. at = {x, z, fx, fz} on their usual line, sw = how far out to the left they
+// are. blocks = things standing there (pass them), cars = other drivers last frame (queue, and wait for oncoming ones).
+// Returns { free (0 stand .. 1 carry on), want (how far out to be) }
+const unit = v => Math.max(0, Math.min(1, v));
+export function drive(self, at, sw, blocks, cars) {
+  let free = 1, want = 0, near = 99;
+  for (const b of blocks) {
+    const dx = b.x - at.x, dz = b.z - at.z, ahead = dx * at.fx + dz * at.fz; if (ahead < -7 || ahead > 26) continue;
+    const right = dx * -at.fz + dz * at.fx; if (right > 2.2 || right < -2.2) continue;          // not on this line
+    const moving = Math.abs(b.u ?? b.speed ?? Math.hypot(b.vx || 0, b.vz || 0)) > 2.5;
+    if (!moving) want = Math.max(want, Math.min(4.8, 2.5 - right));                                    // stopped: go round on the left
+    if (ahead > 0 && Math.abs(right + sw) < 2.05) { near = Math.min(near, ahead); free = Math.min(free, unit((ahead - (moving ? 8 : 5.5)) / 9)); }
+  }
+  let waiting = false;
+  for (const c of cars) {
+    if (c.car === self) continue;
+    const dx = c.x - at.x, dz = c.z - at.z, ahead = dx * at.fx + dz * at.fz; if (ahead < -2 || ahead > 32) continue;
+    const right = dx * -at.fz + dz * at.fx, same = c.fx * at.fx + c.fz * at.fz;
+    if (same > 0.3 && ahead > 0.5 && ahead < c.long + 3 && Math.abs(right + sw) < 1.8) free = Math.min(free, unit((ahead - c.long) / 3));          // never into the one in front
+    if (same < -0.3 && want > sw + 0.2 && right < -1 && right > -7) waiting = true;          // someone coming the other way
+  }
+  if (waiting) { want = sw; free = Math.min(free, unit((near - 8) / 8)); }
+  else if (want > sw + 0.2 && near > 5.5 && near < 99) free = Math.max(free, 0.3);          // creep out round it
+  return { free, want };
+}
+
 export function createLocalTraffic() {
   const lanes = buildLanes(), o = {}, at = {};
   // metres round the loop of a car at time t (into `at`)
-  const progress = (lane, c, t) => { const L = lane.T.total; along(lane.T, (((t - c.o - (c.lead || c).lag) % L) + L) % L, at); at.q = (at.q - c.trail + lane.loop) % lane.loop; return at; };
+  const progress = (lane, c, t) => { const L = lane.T.total; along(lane.T, (((t - c.o - c.lag - (c.lead ? c.lead.lag : 0)) % L) + L) % L, at); at.q = (at.q - c.trail + lane.loop) % lane.loop; return at; };
   const where = (lane, c, t) => { progress(lane, c, t); place(lane, Math.min(at.q, lane.loop - 1e-3), o); o.x += -o.fz * c.aside; o.z += o.fx * c.aside; return at.v; };
   return {
     lanes, where, progress, busStops: lanes.busStops,
@@ -151,26 +177,37 @@ export function createLocalTraffic() {
     // blocks = [{x, z}] things standing in the road (me, wrecks): drivers stop behind them
     update(t, dt, cam, me, range, amount, draw, drawBus, blocks = [me]) {
       if (amount <= 0) return;
-      const buses = [];
+      const here = [], standing = [...blocks], buses = [];
+      // buses first: one standing at its stop is something to go round, a moving one something to follow
+      for (const lane of lanes) {
+        if (!lane.bus || cam.x < lane.x0 - range || cam.x > lane.x1 + range || cam.z < lane.z0 - range || cam.z > lane.z1 + range) continue;
+        for (const bus of lane.bus.cars) {
+          const p = this.bus(lane, bus, t, {});
+          if (p.v < 0.5) for (const k of [-3, 0, 3]) standing.push({ x: p.x + p.fx * k, z: p.z + p.fz * k });
+          buses.push({ car: bus, x: p.x, z: p.z, fx: p.fx, fz: p.fz, long: 9.5 });
+          if (drawBus && Math.hypot(p.x - cam.x, p.z - cam.z) < range) drawBus(bus, p, p.v);
+        }
+      }
+      const seen = [...(this.last || []), ...buses];
       for (const lane of lanes) {
         if (cam.x < lane.x0 - range || cam.x > lane.x1 + range || cam.z < lane.z0 - range || cam.z > lane.z1 + range) continue;
-        buses.length = 0;
-        if (lane.bus) for (const b of lane.bus.cars) { const p = this.bus(lane, b, t, {}); buses.push(p); if (drawBus && Math.hypot(p.x - cam.x, p.z - cam.z) < range) drawBus(b, p, p.v); }
         for (const c of lane.cars) {
           let v = where(lane, c, t);
-          const dx = o.x - cam.x, dz = o.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > range * range) { c.show = null; if (!c.lead) c.lag = 0; continue; }
+          const dx = o.x - cam.x, dz = o.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > range * range) { c.show = null; c.lag = 0; c.sw = 0; continue; }
           const want = c.u < lane.dens[o.i] * amount / PEAK;
           if (c.show === null || d2 > 130 * 130) c.show = want;                           // never pop in or out right in front of the player
           if (!c.show) continue;
-          // wait behind the player instead of driving through; afterwards make the time up gently
-          const blocked = blocks.some(b => { const px = b.x - o.x, pz = b.z - o.z, ahead = px * o.fx + pz * o.fz; return ahead > 0 && ahead < 11 && Math.abs(px * -o.fz + pz * o.fx) < 2.2; });
-          const first = c.lead || c;                                            // the whole queue waits with whoever is blocked
-          const behindBus = buses.some(b => { const bx = b.x - o.x, bz = b.z - o.z, a = bx * o.fx + bz * o.fz; return a > 0 && a < 12 && Math.abs(bx * -o.fz + bz * o.fx) < 2.2 && b.fx * o.fx + b.fz * o.fz > 0.5; });
-          if (behindBus || blocked) { first.lag += dt; first.held = t; v = 0; }
-          else if (!c.lead && c.lag > 0 && t - c.held > 0.25) c.lag = Math.max(0, c.lag - dt * 0.25);
+          const way = drive(c, o, c.sw, standing, seen);
+          if (way.free < 1) { c.lag += dt * (1 - way.free); c.held = t; v *= way.free; }
+          else if (c.lag > 0 && t - c.held > 0.25) c.lag = Math.max(0, c.lag - dt * 0.25);          // make the time up gently
+          const step = Math.max(-1.6 * dt, Math.min((v > 0.5 ? 2.4 : 1.1) * dt, way.want - c.sw)); c.sw += step;
+          const lx = o.fz, lz = -o.fx; o.x += lx * c.sw; o.z += lz * c.sw;
+          if (step && dt > 0) { const tilt = Math.max(-0.35, Math.min(0.35, step / dt / Math.max(v, 3))), fx = o.fx + lx * tilt, fz = o.fz + lz * tilt, l = Math.hypot(fx, fz); here.push({ car: c, x: o.x, z: o.z, fx: o.fx, fz: o.fz, long: 5.4 }); o.fx = fx / l; o.fz = fz / l; }
+          else here.push({ car: c, x: o.x, z: o.z, fx: o.fx, fz: o.fz, long: 5.4 });
           draw(c, o, v);
         }
       }
+      this.last = here;
     },
   };
 }

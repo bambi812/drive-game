@@ -21,6 +21,35 @@ export function launch(car, x, y, z) {
   return { phase: 'air', x, y, z, vx, vz, vy: Math.min(4.5, 1 + speed * 0.2), dirx: vx / n, dirz: vz / n, tip: 0, lift: HIP, t: 0 };
 }
 
+// what a person on their feet decides: jump out of the way of a car coming at them, run from trouble, walk round a car
+// standing in their way, then drift back. mind: { ox, oz (how far off their usual spot), see (time spent noticing), scare,
+// sx, sz (what frightened them), vx, vz (how they are moving off it), cool (how quick they are) }
+export const newMind = cool => ({ ox: 0, oz: 0, see: 0, scare: 0, sx: 0, sz: 0, vx: 0, vz: 0, cool });
+export function think(m, dt, px, py, pz, cars, wall) {
+  const x = px + m.ox, z = pz + m.oz; let tx = 0, tz = 0, quick = 0, threat = false;
+  for (const c of cars) {
+    if (Math.abs(c.y - py) > 2) continue;
+    const speed = Math.hypot(c.vx, c.vz), dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+    if (d > 40) continue;
+    if (speed > 3) {                                           // coming this way?
+      const fx = c.vx / speed, fz = c.vz / speed, ahead = dx * fx + dz * fz, side = dx * -fz + dz * fx;
+      if (ahead > -1 && ahead < speed * 1.5 + 3 && Math.abs(side) < c.hw + 1.3) { threat = true; if (m.see >= m.cool) { const s = side >= 0 ? 1 : -1; tx = -fz * s; tz = fx * s; quick = 4.2; } }
+    } else if (!quick) {                                       // a car standing in the way: go round it
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), f = dx * s + dz * k, l = dx * k - dz * s;
+      if (Math.abs(f) < c.hl + 0.7 && Math.abs(l) < c.hw + 0.65) { const side = l >= 0 ? 1 : -1; tx = k * side; tz = -s * side; quick = 1.4; }
+    }
+  }
+  m.see = threat ? m.see + dt : Math.max(0, m.see - dt * 2);
+  if (!quick && m.scare > 0) { const dx = x - m.sx, dz = z - m.sz, d = Math.hypot(dx, dz) || 1; if (Math.hypot(m.ox, m.oz) < 14) { tx = dx / d; tz = dz / d; quick = 3.2; } else quick = -1; }
+  m.scare = Math.max(0, m.scare - dt);
+  if (!quick && !threat) { const d = Math.hypot(m.ox, m.oz); if (d > 0.03) { tx = -m.ox / d; tz = -m.oz / d; quick = Math.min(1.3, d / dt); } }
+  const want = Math.max(0, quick), k = Math.min(1, dt * 9);       // starting and stopping take a moment
+  m.vx += (tx * want - m.vx) * k; m.vz += (tz * want - m.vz) * k;
+  const nx = m.ox + m.vx * dt, nz = m.oz + m.vz * dt;
+  if (wall(px + nx, pz + nz, py) && !wall(x, z, py)) { m.vx = m.vz = 0; } else { m.ox = nx; m.oz = nz; }
+  return m;
+}
+
 // advance a knocked person by dt. ground(x, z) = floor height; wall(x, z, y) = something solid there;
 // (homeX, homeZ) = where they would be by now. Returns false once they are back there
 export function advance(f, dt, ground, wall, homeX, homeZ) {
