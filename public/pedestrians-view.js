@@ -14,9 +14,12 @@ const LOOKS = [
   { shirt: '#6b4a8a', pants: '#1f2228', style: 'short', hair: '#c89b52', hat: '#2f3338' },
   { shirt: '#23262e', pants: '#4a5568', style: 'short', hair: '#17110d', skin: '#a8714a', jacket: true },
   { shirt: '#e98fb0', pants: '#eef0f2', style: 'long', hair: '#d8b878', sleeves: 'short' },
-  { shirt: '#5a7d8c', pants: '#2b2420', style: 'bald', skin: '#f0c8a8' },
+  { shirt: '#5a7d8c', pants: '#2b2420', style: 'bald', skin: '#f0c8a8', glasses: true, beard: true, build: 1.14 },
+  { shirt: '#7d8084', pants: '#2e3f5c', hair: '#2b1b10', hood: true, backpack: '#222428', shoe: '#e8e8e8', sole: '#cfcfcf', build: 1.06 },
+  { shirt: '#f4f4f2', pants: '#b79a6e', hair: '#4a2f1b', skin: '#c98e66', shorts: true, sleeves: 'short', glasses: true, shoe: '#6b4a2f', build: 0.97 },
+  { shirt: '#b3263a', pants: '#20232b', style: 'long', hair: '#7a3b1d', bag: '#2a1d18', jacket: true, build: 0.9 },
 ];
-const NEAR = 5, NEAR_RANGE = 30, FAR = 18;                    // detailed bodies per outfit and how close; light ones per outfit
+const NEAR = 4, NEAR_RANGE = 30, FAR = 16;                    // detailed bodies per outfit and how close; light ones per outfit
 
 // ground(x, z) = floor height there; wall(x, z, y) = something solid there
 export function createPedestrianView({ scene, merge, paint, material, peds, ground, wall }) {
@@ -91,7 +94,8 @@ export function createPedestrianView({ scene, merge, paint, material, peds, grou
         const run = o.doing === 'run', walking = o.v > 0.05, ph = (o.step / (run ? 2.2 : 1.35)) * Math.PI * 2 + p.phase, swing = walking ? Math.sin(ph) : 0;
         const air = down && fall.phase === 'air', lying = down && fall.phase === 'down', flail = air ? Math.sin(t * 17 + p.phase) : 0;
         const bob = walking ? Math.abs(Math.cos(ph)) * (run ? 0.09 : 0.035) : Math.sin(t * 1.7 + p.phase) * 0.004;
-        q.setFromAxisAngle(up, m.yaw + (walking ? 0 : Math.sin(t * 0.43 + p.phase * 3) * 0.16)); pos.set(o.x, o.y, o.z); size.setScalar(p.height);
+        q.setFromAxisAngle(up, m.yaw + (walking ? 0 : Math.sin(t * 0.43 + p.phase * 3) * 0.16)); pos.set(o.x, o.y, o.z);
+        const wide = 0.93 + ((p.phase * 7.13) % 1) * 0.16; size.set(p.height * wide, p.height, p.height * wide);          // no two quite alike
         if (down) {          // tip over about the hips, towards where the car sent them
           axis.set(fall.dirz, 0, -fall.dirx).normalize(); tipQ.setFromAxisAngle(axis, fall.tip); q.premultiply(tipQ);
           hip.set(0, 0.8 * p.height, 0).applyQuaternion(q); pos.set(o.x - hip.x, o.y + fall.lift - hip.y, o.z - hip.z);
@@ -105,7 +109,9 @@ export function createPedestrianView({ scene, merge, paint, material, peds, grou
           continue;
         }
         const i = set.n++;
-        set.body.setMatrixAt(i, joint(part, root, 0, HIP + bob, 0, run ? 0.16 : o.doing === 'phone' ? 0.07 : 0));
+        // the shoulders turn against the legs and the weight rocks from foot to foot; standing, it shifts now and then
+        const twist = walking ? -swing * (run ? 0.14 : 0.08) : Math.sin(t * 0.31 + p.phase) * 0.04, sway = walking ? Math.cos(ph) * 0.025 : Math.sin(t * 0.23 + p.phase * 2) * 0.03;
+        joint(part, root, 0, HIP + bob, 0, run ? 0.16 : o.doing === 'phone' ? 0.07 : walking ? 0.025 : 0, sway); part.multiply(tmp.makeRotationY(down ? 0 : twist)); set.body.setMatrixAt(i, part);
         for (let k = 0; k < 2; k++) {
           const side = k ? 1 : -1, leg = air ? flail * side * 0.9 : lying ? 0.12 + side * 0.18 : swing * side * reach, knee = air ? 0.6 + flail * side * 0.4 : lying ? (k ? 0.7 : 0.15) : walking ? Math.max(0, Math.cos(ph) * side) * (run ? 1.7 : 0.9) + 0.03 : 0.02, n = i * 2 + k;
           set.thigh.setMatrixAt(n, joint(part, root, side * LEG_X, HIP + bob, 0, -leg));
