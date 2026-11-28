@@ -336,6 +336,9 @@ export const DISTRICTS = [
   { id: 'airfield', name: 'AIRFIELD', x: 2000, z: 2290, rx: 450, rz: 90, kind: 'airfield' },
 ];
 export const districtAt = (x, z, grow = 1) => DISTRICTS.find(d => ((x - d.x) / (d.rx * grow)) ** 2 + ((z - d.z) / (d.rz * grow)) ** 2 < 1) || null;
+// the built-up middle of the map, with the gaps between its quarters: parkland and lawns there, never farmland
+export const RIVERSIDE = { x: -390, z: 500, rx: 150, rz: 175, name: 'RIVERSIDE PARK' };   // the big park: its lawn is the ground itself
+export const inCity = (x, z, grow = 1) => ((x + 30) / (1150 * grow)) ** 2 + ((z - 100) / (900 * grow)) ** 2 < 1;
 export const SPOTS = [
   { id: 'park', name: 'Fun Park', x: 1245, z: -57, r: 95 }, { id: 'stadium', name: 'Stadium', x: 1700, z: 220, r: 120 }, { id: 'turbines', name: 'Wind Farm', x: 1254, z: -1159, r: 110 },
   { id: 'quarry', name: 'Quarry', x: 536, z: -1805, r: 90 }, { id: 'barns', name: 'Big Farm', x: -870, z: 1200, r: 80 }, { id: 'lighthouse', name: 'Lighthouse', x: -2600, z: 1260, r: 30 },

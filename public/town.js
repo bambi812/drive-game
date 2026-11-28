@@ -81,12 +81,12 @@ export function buildTown(c) {
   const mats = {
     shop: std({ map: atlasTex, emissiveMap: atlasTex, emissive: 0x2a2a2a, roughness: 0.45 }), apt: std({ map: aptTex, roughness: 0.75 }), glass: std({ map: glassTex, roughness: 0.12, metalness: 0.55 }),
     solid: std({ roughness: 0.8 }), vsign: std({ map: vTex, emissiveMap: vTex, emissive: 0x777777, side: THREE.DoubleSide }),
-    pave: std({ map: paveTex, roughness: 0.92 }), lot: std({ map: lotTex, roughness: 0.95, ...flatOff }), lawn: std({ map: lawnTex, roughness: 1, ...flatOff }), flat: std({ roughness: 0.85, ...flatOff }),
+    pave: std({ map: paveTex, roughness: 0.92 }), lot: std({ map: lotTex, roughness: 0.95, ...flatOff }), path: std({ map: paveTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), lawn: std({ map: lawnTex, roughness: 1, ...flatOff }), flat: std({ roughness: 0.85, ...flatOff }),
     window: new THREE.MeshStandardMaterial({ color: 0x9fd0ea, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.28 }),
     water: new THREE.MeshStandardMaterial({ color: 0x2f8fb5, roughness: 0.05, metalness: 0.3, ...flatOff }),
     neon: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   };
-  const CAST = { shop: false, apt: true, glass: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, neon: false };
+  const CAST = { shop: false, apt: true, glass: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, path: false, neon: false };
   const quads = new Map();   // merged geometry per 400 m cell
   const add = (mat, x, z, geo) => { const k = Math.floor(x / 400) * 64 + Math.floor(z / 400); let q = quads.get(k); if (!q) quads.set(k, q = {}); (q[mat] ||= []).push(geo); };
 
@@ -317,16 +317,117 @@ export function buildTown(c) {
     for (const z of [z0 + 34, z1 - 12]) for (const [x, h, wd] of [[-3.5, 2.4, 0.15], [3.5, 2.4, 0.15]]) { add1('solid', B(wd, h, wd, cx + x, H + h / 2, z, '#ffffff')); add1('solid', B(7.15, 0.15, 0.15, cx, H + 2.4, z, '#ffffff')); c.solidAdd(cx + x, z, 0.2); }
     for (let z = z0 + 30; z < z1 - 8; z += 18) for (const x of [x0 + 7, x1 - 7]) tree(x, z, 0.55, true);
   }
-  function park(x0, z0, x1, z1) {
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, add1 = (mat, g) => add(mat, cx, cz, g);
-    flatRect('lawn', x0 + 1, z0 + 1, x1 - 1, z1 - 1, 0.08, '#ffffff', 6);
-    flatRect('pave', cx - 2.2, z0 + 1, cx + 2.2, z1 - 1, 0.11, '#e8ddc8', 3); flatRect('pave', x0 + 1, cz - 2.2, x1 - 1, cz + 2.2, 0.11, '#e8ddc8', 3);
-    const px = cx - 26, pz = cz - 24; add1('solid', CYL(13, 13.6, 0.35, 28, px, H + 0.12, pz, '#a39c8a')); add('water', px, pz, CYL(12, 12, 0.08, 28, px, H + 0.3, pz, '#ffffff'));
-    for (const s of [-1, 1]) { add1('solid', B(1.1, 4.8, 1.1, cx + s * 3.4, H + 2.4, z1 - 5, '#d8d2c4')); c.solidAdd(cx + s * 3.4, z1 - 5, 0.7); }      // stone arch at the entrance
-    add1('solid', B(8.2, 0.9, 1.2, cx, H + 5.2, z1 - 5, '#d8d2c4')); add1('solid', B(8.6, 0.25, 1.5, cx, H + 5.8, z1 - 5, '#8f4636'));
-    for (let i = 0; i < 46; i++) { const x = R(x0 + 5, x1 - 5), z = R(z0 + 5, z1 - 5); if (Math.abs(x - cx) < 6 || Math.abs(z - cz) < 6 || Math.hypot(x - px, z - pz) < 17) continue; tree(x, z, R(0.5, 0.75), rnd() < 0.45); }
-    for (const [x, z, ry] of [[cx + 4, cz - 14, -PI / 2], [cx - 4, cz + 14, PI / 2], [cx + 16, cz + 4, PI], [cx - 16, cz - 4, 0], [cx + 4, cz + 28, -PI / 2]]) prop(I.bench, x, z, ry, 0.8);
+  // ---- parks: kept lawn, paths that lead from the streets, a pond, a playground, a gazebo, benches, lamps and groves
+  function drapeGrid(mat, x0, z0, w, d, off, col, tile = 6) {              // a patch of ground cover that follows the land
+    const g = paint(new THREE.PlaneGeometry(w, d, 2, 2).rotateX(-PI / 2).translate(x0 + w / 2, 0, z0 + d / 2), col), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) { p.setY(i, W.terrainH(p.getX(i), p.getZ(i)) + off); uv.setXY(i, p.getX(i) / tile, p.getZ(i) / tile); }
+    g.computeVertexNormals(); add(mat, x0 + w / 2, z0 + d / 2, g);
   }
+  function blob(mat, x, z, r, y, col, wob = 0.14, turn = 0) {              // a rounded, slightly irregular flat shape
+    const g = new THREE.CircleGeometry(r, 36).rotateX(-PI / 2), p = g.attributes.position;
+    for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + wob * (Math.sin(a * 3 + turn) * 0.6 + Math.sin(a * 5 + turn * 2) * 0.4); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+    add(mat, x, z, paint(g.translate(x, y, z), col));
+  }
+  // walking routes over the free ground of a park: every feature and street entrance joined to the network (cheapest way, slightly wandering)
+  function routes(inside, cx, cz, rx, rz, used) {
+    const S = 4, nx = Math.ceil(rx * 2 / S) + 1, nz = Math.ceil(rz * 2 / S) + 1, N = nx * nz, at = i => [cx - rx + (i % nx) * S, cz - rz + Math.floor(i / nx) * S];
+    const open = new Uint8Array(N), road = new Float32Array(N), cost = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const [x, z] = at(i); road[i] = W.anyRoadDist(x, z, 16); cost[i] = 0.4 + 2.2 * W.fbm(x / 22, z / 22);
+      open[i] = inside(x, z) && road[i] > 7.5 && W.carve(x, z) < 0.1 && W.terrainH(x, z) > 1.8 && !taken(x, z) && !used.some(u => Math.hypot(u[0] - x, u[1] - z) < u[2] + 1.8) ? 1 : 0; }
+    const targets = used.map(u => { const l = []; for (let i = 0; i < N; i++) { const [x, z] = at(i); if (open[i] && Math.hypot(u[0] - x, u[1] - z) < u[2] + 6) l.push(i); } return l; });
+    const doors = [];                                                          // ways in from the pavement, well apart
+    for (let i = 0; i < N && doors.length < 11; i++) { const j = (i * 389) % N; if (!open[j] || road[j] > 12) continue; const [x, z] = at(j); if (doors.some(d => { const [a, b] = at(d); return Math.hypot(a - x, b - z) < 62; })) continue; doors.push(j); }
+    for (const d of doors) targets.push([d]);
+    const net = new Set(), out = [];
+    for (const goal of targets) {
+      if (!goal.length) continue;
+      if (!net.size) { net.add(goal[0]); continue; }
+      const want = new Set(goal), dist = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), queue = [...net];
+      for (const i of queue) dist[i] = 0;
+      let found = -1;
+      while (queue.length) {
+        let b = 0; for (let k = 1; k < queue.length; k++) if (dist[queue[k]] < dist[queue[b]]) b = k;
+        const i = queue[b]; queue[b] = queue[queue.length - 1]; queue.pop();
+        if (want.has(i)) { found = i; break; }
+        const ix = i % nx, iz = Math.floor(i / nx);
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const x = ix + dx, z = iz + dz; if ((!dx && !dz) || x < 0 || z < 0 || x >= nx || z >= nz) continue; const j = z * nx + x; if (!open[j]) continue;
+          const d = dist[i] + Math.hypot(dx, dz) * cost[j]; if (d < dist[j]) { if (dist[j] === Infinity) queue.push(j); dist[j] = d; from[j] = i; } }
+      }
+      if (found < 0) { net.add(goal[0]); continue; }                          // across a street: that side gets its own network
+      let way = []; for (let i = found; i >= 0; i = from[i]) { way.push(at(i)); net.add(i); }
+      for (let n = 0; n < 8; n++) way = way.map((p, i) => i && i < way.length - 1 ? [(way[i - 1][0] + p[0] * 2 + way[i + 1][0]) / 4, (way[i - 1][1] + p[1] * 2 + way[i + 1][1]) / 4] : p);
+      if (way.length > 2) out.push(way);
+    }
+    return out;
+  }
+  function greenPark(cx, cz, rx, rz, { own = false, name = null } = {}) {
+    const inside = (x, z, k = 1) => ((x - cx) / (rx * k)) ** 2 + ((z - cz) / (rz * k)) ** 2 < 1;
+    const free = (x, z, gap = 10) => inside(x, z) && (own || !taken(x, z)) && W.anyRoadDist(x, z, gap + 6) > gap && W.carve(x, z) < 0.1 && W.terrainH(x, z) > 1.8;
+    const ground = (x, z) => (H = W.terrainH(x, z));
+    for (let x = cx - rx; x < cx + rx; x += 5) for (let z = cz - rz; z < cz + rz; z += 5) if (own && free(x + 2.5, z + 2.5, 9.5)) drapeGrid('lawn', x, z, 5, 5, 0.06, '#e6f2dc');
+    // paths (small parks): a wandering loop and four ways in from the corners
+    const trails = [], loop = [];
+    for (let i = 0; i <= 64; i++) { const a = i / 64 * PI * 2, k = 0.6 + 0.07 * Math.sin(a * 3 + cx) + 0.05 * Math.sin(a * 5 + cz); loop.push([cx + Math.cos(a) * rx * k, cz + Math.sin(a) * rz * k]); }
+    trails.push(loop);
+    for (let s = 0; s < 4; s++) { const a = s * PI / 2 + 0.35, way = [], bend = R(-0.18, 0.18); for (let t = 0; t <= 1.001; t += 0.05) { const k = 0.58 + t * 0.52, b = a + bend * Math.sin(t * PI); way.push([cx + Math.cos(b) * rx * k, cz + Math.sin(b) * rz * k]); } trails.push(way); }
+    const walked = [];
+    const lay = way => { for (let i = 0; i + 1 < way.length; i++) {
+      const [ax, az] = way[i], [bx, bz] = way[i + 1], len = Math.hypot(bx - ax, bz - az); if (len < 0.1) continue; const n = Math.max(1, Math.ceil(len / 2.5)), nx = -(bz - az) / len * 1.5, nz = (bx - ax) / len * 1.5;
+      for (let k = 0; k < n; k++) {
+        const p = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x0, z0] = p(k / n), [x1, z1] = p((k + 1.2) / n);
+        if (!(own ? inside((x0 + x1) / 2, (z0 + z1) / 2, 1.12) && W.anyRoadDist(x0, z0, 12) > 7.5 : W.anyRoadDist(x0, z0, 12) > 6.8)) continue;
+        const g = new THREE.BufferGeometry(), v = [[x0 - nx, z0 - nz], [x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz]].map(([x, z]) => [x, W.terrainH(x, z) + 0.1, z]);
+        g.setAttribute('position', new THREE.Float32BufferAttribute([v[0], v[1], v[2], v[0], v[2], v[3]].flat(), 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([v[0], v[1], v[2], v[0], v[2], v[3]].flatMap(q => [q[0] / 3, q[2] / 3]), 2));
+        g.computeVertexNormals(); add('path', x0, z0, paint(g, '#e9dcc0')); walked.push([x0, z0, nx / 1.5, nz / 1.5]);
+      }
+    } };
+    if (own) trails.forEach(lay);
+    const offPath = (x, z, gap) => !walked.some(([a, b]) => Math.abs(a - x) < gap && Math.abs(b - z) < gap);
+    // the big things: a flat, free spot for each, away from the paths
+    const used = [];
+    const spotFor = r => { for (let n = 0; n < 260; n++) { const x = cx + R(-rx, rx) * 0.75, z = cz + R(-rz, rz) * 0.75; if (used.some(u => Math.hypot(u[0] - x, u[1] - z) < u[2] + r + 3) || !offPath(x, z, r + 1.2)) continue;
+      let lo = 1e9, hi = -1e9, ok = true; for (let a = 0; a < 6.28 && ok; a += 0.8) for (const k of [0, 1]) { const px = x + Math.cos(a) * r * k, pz = z + Math.sin(a) * r * k, h = W.terrainH(px, pz); lo = Math.min(lo, h); hi = Math.max(hi, h); if (!free(px, pz, 9)) ok = false; }
+      if (ok && hi - lo < 0.9) { used.push([x, z, r]); H = hi; return [x, z]; } } return null; };
+    for (const r of own ? [8, 6] : [17, 11, 8]) { const at0 = spotFor(r); if (!at0) continue; const [x, z] = at0, turn = R(0, 6);
+      blob('solid', x, z, r * 1.12, H + 0.1, '#b9b09a', 0.14, turn); blob('water', x, z, r * 0.96, H + 0.16, '#ffffff', 0.14, turn); c.solidAdd(x, z, r * 0.9);
+      for (let a = 0; a < 6.28; a += 2.6 / r) { const d = r * (1.08 + 0.14 * (Math.sin(a * 3 + turn) * 0.6 + Math.sin(a * 5 + turn * 2) * 0.4)), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+        if (rnd() < 0.6) add('solid', x, z, paint(new THREE.IcosahedronGeometry(R(0.25, 0.6), 0).scale(1, 0.6, 1).translate(px, W.terrainH(px, pz) + 0.15, pz), pick(['#9a948a', '#aaa39a', '#807a72'])));
+        else for (let k = 0; k < 5; k++) add('solid', x, z, B(0.05, R(0.5, 1), 0.05, px + R(-0.4, 0.4), W.terrainH(px, pz) + 0.4, pz + R(-0.4, 0.4), '#6a8a3a')); }
+      break; }
+    { const at0 = spotFor(7.5); if (at0) { const [x, z] = at0;                                  // playground on a sand pit
+        blob('flat', x, z, 7.2, H + 0.12, '#e2c98f', 0.08, 1);
+        for (const e of [-1.9, 1.9]) for (const k of [-0.55, 0.55]) add('solid', x, z, paint(new THREE.BoxGeometry(0.14, 3, 0.14).translate(0, 1.5, 0).rotateX(-k * 0.4).translate(x + e - 2.2, H, z - 2 + k * 1.2), '#c4362c'));
+        add('solid', x, z, B(4.1, 0.14, 0.14, x - 2.2, H + 2.9, z - 2, '#c4362c')); for (const e of [-0.9, 0.9]) { add('solid', x, z, B(0.6, 0.07, 0.3, x - 2.2 + e, H + 0.7, z - 2, '#23262b')); for (const k of [-0.27, 0.27]) add('solid', x, z, B(0.03, 2.2, 0.03, x - 2.2 + e + k, H + 1.8, z - 2, '#6b6f76')); }
+        add('solid', x, z, B(1.4, 0.12, 1.4, x + 2.4, H + 1.7, z + 1.4, '#2160c4')); for (const e of [-0.6, 0.6]) for (const k of [-0.6, 0.6]) add('solid', x, z, B(0.1, 2.8, 0.1, x + 2.4 + e, H + 1.4, z + 1.4 + k, '#8a9199'));
+        add('solid', x, z, paint(new THREE.ConeGeometry(1.2, 0.8, 4).rotateY(PI / 4).translate(x + 2.4, H + 3.2, z + 1.4), '#e8a317')); add('solid', x, z, paint(new THREE.BoxGeometry(0.7, 0.07, 3.2).rotateX(0.52).translate(x + 2.4, H + 0.92, z - 0.75), '#e8c33a'));
+        add('solid', x, z, CYL(1.5, 1.5, 0.12, 14, x - 1.6, H + 0.4, z + 2.8, '#2f8f4a')); for (let a = 0; a < 6.28; a += 1.57) add('solid', x, z, B(0.08, 0.7, 0.08, x - 1.6 + Math.cos(a) * 1.2, H + 0.8, z + 2.8 + Math.sin(a) * 1.2, '#e8c33a'));
+        c.solidAdd(x + 2.4, z + 1.4, 1.1); c.solidAdd(x - 4.1, z - 2, 0.3); c.solidAdd(x - 0.3, z - 2, 0.3); c.solidAdd(x - 1.6, z + 2.8, 1.5);
+        for (const e of [-1, 1]) prop(I.bench, x + e * 7.9, z, -e * PI / 2, 0.8); } }
+    { const at0 = spotFor(4.5); if (at0) { const [x, z] = at0;                                  // gazebo
+        add('solid', x, z, CYL(3.8, 4, 0.35, 8, x, H + 0.18, z, '#cfc8b8'));
+        for (let a = 0.39; a < 6.28; a += PI / 4) { add('solid', x, z, CYL(0.12, 0.14, 3, 8, x + Math.cos(a) * 3.3, H + 1.8, z + Math.sin(a) * 3.3, '#f4f1ea')); c.solidAdd(x + Math.cos(a) * 3.3, z + Math.sin(a) * 3.3, 0.18); }
+        add('solid', x, z, CYL(3.9, 3.9, 0.25, 8, x, H + 3.35, z, '#e4ded2')); add('solid', x, z, CYL(0.1, 4.3, 1.8, 8, x, H + 4.35, z, '#8f4636')); add('solid', x, z, paint(new THREE.SphereGeometry(0.22, 10, 8).translate(x, H + 5.4, z), '#c9a35b')); } }
+    const ways = own ? trails : routes(inside, cx, cz, rx, rz, used);
+    if (!own) ways.forEach(lay);
+    // benches, lamps and bins beside the paths, facing them
+    let step = 0;
+    for (let i = 4; i < walked.length; i += 6) { const [x, z, nx, nz] = walked[i], s = step % 2 ? 1 : -1, bx = x + nx * s * 2.4, bz = z + nz * s * 2.4; step++;
+      if (!free(bx, bz, 8.5) || !offPath(bx, bz, 1.3) || used.some(u => Math.hypot(u[0] - bx, u[1] - bz) < u[2] + 1.5)) continue; ground(bx, bz);
+      if (step % 3 === 0) { add('solid', bx, bz, CYL(0.07, 0.1, 3.4, 8, bx, H + 1.7, bz, '#2b2f35')); add('neon', bx, bz, paint(new THREE.SphereGeometry(0.22, 10, 8).translate(bx, H + 3.55, bz), '#fff1c8')); c.solidAdd(bx, bz, 0.15); }
+      else if (step % 3 === 1) prop(I.bench, bx, bz, Math.atan2(-nx * s, -nz * s), 0.8); else if (step % 9 === 2) prop(I.bin, bx, bz, 0, 0.3); }
+    // flower beds round the middle
+    for (let k = 0; k < (own ? 3 : 6); k++) { const at0 = spotFor(2.6); if (!at0) continue; const [x, z] = at0; blob('flat', x, z, 2.2, H + 0.12, '#4f7a3a', 0.2, k); const col = pick(['#e63946', '#f2c230', '#f48fb1', '#ffffff', '#8d5bb5']);
+      for (let n = 0; n < 70; n++) { const a = R(0, 6.28), d = Math.sqrt(rnd()) * 2; add('solid', x, z, paint(new THREE.IcosahedronGeometry(R(0.16, 0.28), 0).translate(x + Math.cos(a) * d, H + 0.28, z + Math.sin(a) * d), n % 4 ? col : '#3f8a44')); } }
+    // groves of trees: thick towards the edges, open lawns in between
+    const want = Math.round(rx * rz / (own ? 60 : 130));
+    for (let n = 0, got = 0; n < want * 3 && got < want; n++) { const gx = cx + R(-rx, rx), gz = cz + R(-rz, rz); if (!free(gx, gz, 10)) continue; const blossom = rnd() < 0.12;
+      for (let k = 0; k < 4; k++) { const x = gx + R(-6, 6), z = gz + R(-6, 6); if (!free(x, z, 9.5) || !offPath(x, z, 2.6) || used.some(u => Math.hypot(u[0] - x, u[1] - z) < u[2] + 2.5)) continue; ground(x, z); tree(x, z, R(0.55, 0.85), blossom); got++; } }
+    if (name && ways.length) { const way = [...ways].sort((a, b) => b.length - a.length)[0]; for (let i = way.length - 4; i > 0; i--) { const [x, z] = way[i]; if (!free(x, z, 11)) continue; ground(x, z);
+      for (const e of [-3.6, 3.6]) { add('solid', x, z, B(0.35, 3.4, 0.35, x + e, H + 1.7, z, '#5a3f26')); c.solidAdd(x + e, z, 0.3); }
+      for (const face of [0, PI]) bigSign(x, 3.8, z + (face ? -0.1 : 0.1), face, 8, 1.4, name, null, '#2f5a30', '#f6efd8'); break; } }
+  }
+  function park(x0, z0, x1, z1) { greenPark((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, { own: true }); }
   function shotengai(x0, z0, x1, z1) {                                      // shops all round + a walking street of restaurants down the middle
     const cx = (x0 + x1) / 2;
     edge(x0, z0, x1, z1, 'n', ANY, 1, 3); edge(x0, z0, x1, z1, 's', ANY, 1, 3); edge(x0, z0, x1, z1, 'w', ANY, 1, 3); edge(x0, z0, x1, z1, 'e', ANY, 1, 3);
@@ -471,7 +572,7 @@ export function buildTown(c) {
   for (const [x, z] of [[180, 540], [-420, -140], [2560, -1000]]) once(x, z, 60, 40, (px, pz) => cinema(px, pz + 2));
   for (const [x, z] of [[860, 560], [-60, 1000]]) once(x, z, 46, 34, (px, pz) => showroom(px, pz));
   for (const [x, z] of [[760, -520], [-1000, -330], [620, 1380], [-980, -400]]) once(x, z, 90, 90, (px, pz) => school(px - 45, pz - 45, px + 45, pz + 45));
-  for (const [x, z] of [[170, -380], [-180, -400], [-420, 520], [440, 700], [-2200, 330], [-900, -150]]) once(x, z, 70, 70, (px, pz) => park(px - 35, pz - 35, px + 35, pz + 35));
+  for (const [x, z] of [[170, -380], [-180, -400], [440, 700], [-2200, 330], [-900, -150]]) once(x, z, 70, 70, (px, pz) => park(px - 35, pz - 35, px + 35, pz + 35));
 
   // ---------------------------------------------------------------- homes
   const homes = [houseGeo('#e6ddc9', '#8a4b3a', 8, 7, 3.2, true), houseGeo('#a8684c', '#454a52', 8, 7, 5.6), houseGeo('#b9c1c4', '#4a4743', 8, 7, 3.2, true), houseGeo('#8a5a3a', '#e8edf2', 8, 7, 3.6), houseGeo('#d3a273', '#9a5f3e', 8, 7, 3.4),
@@ -564,6 +665,7 @@ export function buildTown(c) {
     for (let x = d.x - d.rx; x <= d.x + d.rx; x += step) for (let z = d.z - d.rz; z <= d.z + d.rz; z += step) {
       if (((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 > 1) continue;
       const px = x + R(-step * 0.35, step * 0.35), pz = z + R(-step * 0.35, step * 0.35), roll = rnd(); if (taken(px, pz) || W.carve(px, pz) > 0.1) continue;
+      if (Math.hypot((px - W.RIVERSIDE.x) / W.RIVERSIDE.rx, (pz - W.RIVERSIDE.z) / W.RIVERSIDE.rz) < 1) continue;     // no car parks or yards inside the big park
       if (d.kind === 'downtown' && roll < 0.6) { if (tallOne(px, pz, snap4(R(18, 24)), Math.round(R(8, 34)), rnd() < 0.7 ? 'glass' : 'apt')) continue; }
       else if (d.kind === 'business' && roll < 0.55) { if (tallOne(px, pz, snap4(R(18, 28)), Math.round(R(4, 14)), 'glass')) continue; }
       else if (d.kind === 'casino' && roll < 0.55) { if (casino(px, pz, snap4(R(18, 28)), Math.round(R(7, 18)))) continue; }
@@ -643,7 +745,7 @@ export function buildTown(c) {
     let next = 30, along = 0, prev = null, side = 1;
     for (const p of road) {
       if (prev) along += Math.hypot(p.x - prev.x, p.z - prev.z); prev = p; if (along < next) continue; next = along + 8;
-      if (W.districtAt(p.x, p.z, 1.12) || W.carve(p.x, p.z) > 0.2) continue;
+      if (W.inCity(p.x, p.z, 1.04) || W.districtAt(p.x, p.z, 1.12) || W.carve(p.x, p.z) > 0.2) continue;
       const mix = MIX[W.zoneAt(p.x, p.z)] || MIX.valley; side = -side;
       const name = pick(mix), off = name === 'billboard' ? 12 : name === 'floodlight' ? 11 : 22, x = p.x - p.tz * side * off, z = p.z + p.tx * side * off;
       const ry = name === 'billboard' ? Math.atan2(-p.tx, -p.tz) - side * 0.35 : Math.atan2(p.tz * side, -p.tx * side);
@@ -656,6 +758,14 @@ export function buildTown(c) {
       for (const s of [-1, 1]) { const x = p.x - p.tz * s * 8.4, z = p.z + p.tx * s * 8.4; if (taken(x, z) || W.anyRoadDist(x, z, 12) < 8) continue; const h = W.terrainH(x, z);
         for (let k = 0; k < 2; k++) add('solid', x, z, CYL(0.7, 0.7, 0.5, 8, x, h + 0.25 + k * 0.52, z, k ? ((along / 20 | 0) % 2 ? '#d6322c' : '#f4f4f0') : '#17181b')); c.solidAdd(x, z, 0.7); } }
   });
+  // ---- what is left open in town is green on purpose: the big park between the food quarter and the shops, groves elsewhere
+  greenPark(W.RIVERSIDE.x, W.RIVERSIDE.z, W.RIVERSIDE.rx, W.RIVERSIDE.rz, { name: W.RIVERSIDE.name });
+  for (let x = -1180; x < 1120; x += 17) for (let z = -800; z < 1000; z += 17) {
+    const px = x + R(-6, 6), pz = z + R(-6, 6);
+    if (!W.inCity(px, pz) || W.districtAt(px, pz) || ((px - W.RIVERSIDE.x) / (W.RIVERSIDE.rx + 5)) ** 2 + ((pz - W.RIVERSIDE.z) / (W.RIVERSIDE.rz + 5)) ** 2 < 1 || W.fbm(px / 75, pz / 75) < 0.52) continue;
+    if (taken(px, pz) || W.anyRoadDist(px, pz, 18) < 12 || W.carve(px, pz) > 0.1 || W.terrainH(px, pz) < 1.8 || W.pavedAt(px, pz)) continue;
+    H = W.terrainH(px, pz); tree(px, pz, R(0.55, 0.9)); }
+
   // homes added along the open road
   homes.forEach((g, i) => instances(g, stdV, homeAt[i].splice(builtHomes[i]), { receive: true }));
 

@@ -133,10 +133,14 @@ function terrainColor(i, j, o) {
   if (sandy > 0) { sand.copy(col.desert).lerp(col.desert2, n); if (slope > 0.3 || h < 22) { tmp.copy(col.mesa).multiplyScalar(0.75 + 0.5 * W.fbm(x / 60, h / 3.5)); sand.lerp(tmp, Math.max(sstep((slope - 0.3) / 0.35), 1 - sstep((h - 12) / 10))); } c.lerp(sand, sandy); }
   if (Math.max(snow, white) > 0 && !dry) c.lerp(col.snow, Math.max(snow, white));
   const here = W.districtAt(x, z, 1.04), urban = here && ['downtown', 'shopping', 'business', 'casino', 'port', 'food'].includes(here.kind) && h > 1.5;
-  const cw = urban ? 0.92 : 0;
+  const P = W.RIVERSIDE, park = 1 - sstep((Math.hypot((x - P.x) / P.rx, (z - P.z) / P.rz) - 0.9) / 0.16);
+  const cw = urban ? 0.92 * (1 - sstep((d - 40) / 16)) * (1 - park) : 0;          // paving hugs the streets; further back is green
   if (cw > 0) c.lerp(here.kind === 'port' ? col.dock : col.city, cw);
   if (h < 0) c.lerp(col.shallow, 1).lerp(col.deep, sstep(-h / 7));
   else if (cw <= 0) c.multiplyScalar(1 - Math.max(-0.1, Math.min(0.22, ((hAt(i + 3, j) + hAt(i - 3, j) + hAt(i, j + 3) + hAt(i, j - 3)) / 4 - h) * 0.09)));   // hollows darker, ridges lighter
+  // in town the open ground is one kept lawn, not a patchwork of dry grass, gravel and earth
+  if (h > 1.5 && beach <= 0 && sandy <= 0 && W.inCity(x, z)) c.lerp(tmp.copy(col.grass).lerp(col.grass2, 0.25 + n * 0.2), 1 - cw);
+  if (park > 0 && h > 1.5) c.lerp(tmp.copy(col.grass2).offsetHSL(0, 0.04, 0.03 + (n - 0.5) * 0.05), park * 0.85);
   if (d > 14 && !urban) { const f = fieldAt(x, z); if (f) c.set(f.type.color).multiplyScalar(0.9 + n * 0.2); }
   if (d < 10) c.lerp(col.gravel, 1 - sstep((d - 6.6) / 3.4));
   let wP = Math.min(1, cw * 0.9);

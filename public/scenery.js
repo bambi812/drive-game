@@ -8,7 +8,7 @@ export const isDesert = (x, z) => W.dryness(x, z) > 0.5;
 export const isSnow = (x, z) => z < -2950 && x < 3100;
 // open countryside: not a district, mall, attraction, beach, garage yard or the overlook
 export function rural(x, z, margin = 0) {
-  if (W.districtAt(x, z, 1.1) || W.seaward(x, z) > -45 - margin || W.pavedAt(x, z)) return false;
+  if (W.inCity(x, z) || W.districtAt(x, z, 1.1) || W.seaward(x, z) > -45 - margin || W.pavedAt(x, z)) return false;
   for (const m of W.MALLS) if (Math.abs(x - m.x) < W.MALL_W / 2 + margin && Math.abs(z - m.z) < W.MALL_D / 2 + margin) return false;
   for (const s of W.SPOTS) if (Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + margin) return false;
   for (const g of W.GARAGES) if (Math.hypot(x - g.cx, z - g.cz) < 34 + margin) return false;
@@ -35,6 +35,7 @@ function fieldCell(cu, cv) {
   cells.set(key, f); return f;
 }
 export function fieldAt(x, z) {
+  if (W.inCity(x, z, 1.28)) return null;                                          // no square fields up against the town
   const u = x * CA + z * SA, v = -x * SA + z * CA, cu = Math.floor(u / FU), cv = Math.floor(v / FV);
   if (u - cu * FU < 7 || v - cv * FV < 7) return null;                    // grass lanes between fields
   return fieldCell(cu, cv);
@@ -163,8 +164,8 @@ export function buildScenery({ scene, rnd, merge, paint, instances, foliage, sol
   const baleGeo = merge([paint(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 12).rotateZ(Math.PI / 2), '#d8b455')]);
   for (let cu = -48; cu <= 48; cu++) for (let cv = -48; cv <= 48; cv++) {
     const f = fieldCell(cu, cv); if (!f) continue; const t = f.type;
-    if (t.plant) for (let v = 9; v < FV - 2; v += 5.5) for (let u = 9; u < FU - 2; u += 3.4) { const [x, z] = toXZ(cu * FU + u + R(-0.25, 0.25), cv * FV + v + R(-0.2, 0.2)), s = R(0.9, 1.3); if (roadDist(x, z, 14) < 11 || taken(x, z)) continue; (plants[t.plant] ||= []).push({ x, y: W.terrainH(x, z) - 0.05, z, ry: R(0, 6), sx: (t.plant === 'bush' ? 1 : 3) * s, sy: t.h * s * (t.plant === 'bush' ? 2 : 1), sz: (t.plant === 'bush' ? 1 : 3) * s }); }
-    if (t.name === 'wheat') for (let k = 0; k < 4; k++) { const [x, z] = toXZ(cu * FU + R(14, FU - 8), cv * FV + R(14, FV - 8)); if (roadDist(x, z, 14) < 11 || taken(x, z)) continue; bales.push({ x, y: W.terrainH(x, z) + 0.65, z, ry: R(0, 3.1) }); solidAdd(x, z, 0.75); }
+    if (t.plant) for (let v = 9; v < FV - 2; v += 5.5) for (let u = 9; u < FU - 2; u += 3.4) { const [x, z] = toXZ(cu * FU + u + R(-0.25, 0.25), cv * FV + v + R(-0.2, 0.2)), s = R(0.9, 1.3); if (roadDist(x, z, 14) < 11 || taken(x, z) || W.inCity(x, z)) continue; (plants[t.plant] ||= []).push({ x, y: W.terrainH(x, z) - 0.05, z, ry: R(0, 6), sx: (t.plant === 'bush' ? 1 : 3) * s, sy: t.h * s * (t.plant === 'bush' ? 2 : 1), sz: (t.plant === 'bush' ? 1 : 3) * s }); }
+    if (t.name === 'wheat') for (let k = 0; k < 4; k++) { const [x, z] = toXZ(cu * FU + R(14, FU - 8), cv * FV + R(14, FV - 8)); if (roadDist(x, z, 14) < 11 || taken(x, z) || W.inCity(x, z)) continue; bales.push({ x, y: W.terrainH(x, z) + 0.65, z, ry: R(0, 3.1) }); solidAdd(x, z, 0.75); }
   }
   for (const k of Object.keys(plants)) put(k, plants[k], { cast: false, receive: true });
   instances(baleGeo, houseMat, bales);
