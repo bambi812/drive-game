@@ -19,7 +19,7 @@ const roadDist = (x, z, max) => W.anyRoadDist(x, z, max + 6);   // any road
 
 // ---- crop fields: a rotated grid, some cells farmed. fieldAt() is also used by the terrain colouring.
 export const FIELD_TYPES = [
-  { name: 'paddy', color: 0x5d8f86, plant: 'crop', h: 0.34 }, { name: 'paddy', color: 0x6f9a6a, plant: 'crop', h: 0.5 }, { name: 'tea', color: 0x3c5f2c, plant: 'bush', h: 0.42 },
+  { name: 'paddy', color: 0x86703f, plant: 'crop', h: 0.34 }, { name: 'paddy', color: 0x6f9a6a, plant: 'crop', h: 0.5 }, { name: 'tea', color: 0x3c5f2c, plant: 'bush', h: 0.42 },
   { name: 'wheat', color: 0xcfae52, plant: 'wheat', h: 0.8 }, { name: 'rape', color: 0xb9b23a, plant: 'rape', h: 0.65 },
 ];
 const FU = 96, FV = 72, CA = 0.94, SA = 0.341, cells = new Map();

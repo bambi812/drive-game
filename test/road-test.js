@@ -6,6 +6,11 @@ let sideOk = true;
   for (const pts of SIDE_ROADS) { len += pts[pts.length - 1].s; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; grade = Math.max(grade, Math.abs(b.y - a.y) / Math.hypot(b.x - a.x, b.z - a.z)); for (const lat of [-4, 0, 4]) { const x = b.x - b.tz * lat, z = b.z + b.tx * lat; if (roadQuery(x, z, 12).d > 9) above = Math.max(above, terrainH(x, z) - b.y - (b.cross || 0) * lat); } } }
   console.log(`side roads       : ${(len / 1000).toFixed(1)} km, max grade ${(grade * 100).toFixed(1)} %, ground above road max ${above.toFixed(2)} m`);
   if (grade > 0.125 || above > 0.25) { console.log('FAIL: side roads'); sideOk = false; } }
+// neighbourhood streets: both ends of every one meet another road (nothing stops in the middle of nowhere)
+{ const near = (p, self) => roadQuery(p.x, p.z, 12).d < 7 || SIDE_ROADS.some(l => l !== self && l.some((a, i) => { const b = l[i + 1]; if (!b || Math.abs(a.x - p.x) > 30 || Math.abs(a.z - p.z) > 30) return false;
+    const ex = b.x - a.x, ez = b.z - a.z, u = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(p.x - a.x - ex * u, p.z - a.z - ez * u) < 6; }));
+  let dead = 0; SIDE_ROADS.forEach((l, k) => { if (SIDE_ROADS.kinds[k] === 'local') dead += [l[0], l[l.length - 1]].filter(p => !near(p, l)).length; });
+  console.log(`dead-end streets : ${dead}`); if (dead) { console.log('FAIL: streets that end nowhere'); sideOk = false; } }
 const t0 = Date.now(); const { N, ds, Y, TX, TZ, L } = ROAD;
 let maxGrade = 0, minR = Infinity, worstAbove = -Infinity, maxSlope = 0, maxJump = 0;
 for (let i = 0; i < N; i++) {

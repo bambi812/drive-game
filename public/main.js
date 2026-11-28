@@ -133,7 +133,7 @@ function terrainColor(i, j, o) {
   if (sandy > 0) { sand.copy(col.desert).lerp(col.desert2, n); if (slope > 0.3 || h < 22) { tmp.copy(col.mesa).multiplyScalar(0.75 + 0.5 * W.fbm(x / 60, h / 3.5)); sand.lerp(tmp, Math.max(sstep((slope - 0.3) / 0.35), 1 - sstep((h - 12) / 10))); } c.lerp(sand, sandy); }
   if (Math.max(snow, white) > 0 && !dry) c.lerp(col.snow, Math.max(snow, white));
   const here = W.districtAt(x, z, 1.04), urban = here && ['downtown', 'shopping', 'business', 'casino', 'port', 'food'].includes(here.kind) && h > 1.5;
-  const P = W.RIVERSIDE, park = 1 - sstep((Math.hypot((x - P.x) / P.rx, (z - P.z) / P.rz) - 0.9) / 0.16);
+  const park = W.parkAt(x, z) ? 1 : 0;
   const cw = urban ? 0.92 * (1 - sstep((d - 40) / 16)) * (1 - park) : 0;          // paving hugs the streets; further back is green
   if (cw > 0) c.lerp(here.kind === 'port' ? col.dock : col.city, cw);
   if (h < 0) c.lerp(col.shallow, 1).lerp(col.deep, sstep(-h / 7));
@@ -262,10 +262,11 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   }
   for (const c of cells.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2)); g.setIndex(c.idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, c.mat === 'walk' ? walkMat : zebraMat); m.receiveShadow = true; scene.add(m); } }
 const AVY = W.ground(W.PLAZA.x, W.PLAZA.z) + 0.06;
-{ const plaza = new THREE.Mesh(new THREE.CircleGeometry(W.PLAZA.r, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#44464c'; g.fillRect(0, 0, w, h); speckle(g, w, h, 8000, .2);
+{ const lie = (g, up) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + W.PLAZA.x, z = p.getZ(i) + W.PLAZA.z; p.setY(i, Math.max(W.ground(x, z), W.terrainH(x, z)) + up - AVY); } g.computeVertexNormals(); return g; };     // the arena lies on the land
+  const plaza = new THREE.Mesh(lie(new THREE.RingGeometry(0.01, W.PLAZA.r, 72, 26).rotateX(-Math.PI / 2), 0.1), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#44464c'; g.fillRect(0, 0, w, h); speckle(g, w, h, 8000, .2);
     g.strokeStyle = '#f2f2ee'; g.lineWidth = 6; for (const r of [60, 120, 190, 240]) { g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.stroke(); } g.fillStyle = '#f2c230'; for (let a = 0; a < 12; a++) { g.save(); g.translate(w / 2, h / 2); g.rotate(a * Math.PI / 6); g.fillRect(122, -3, 60, 6); g.restore(); } }, false), roughness: .9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-  plaza.position.set(W.PLAZA.x, AVY + 0.02, W.PLAZA.z); plaza.receiveShadow = true; scene.add(plaza);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(W.PLAZA.r, W.PLAZA.r + 2, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: .8 })); rim.position.set(W.PLAZA.x, AVY + 0.15, W.PLAZA.z); scene.add(rim); }
+  plaza.position.set(W.PLAZA.x, AVY, W.PLAZA.z); plaza.receiveShadow = true; scene.add(plaza);
+  const rim = new THREE.Mesh(lie(new THREE.RingGeometry(W.PLAZA.r, W.PLAZA.r + 2, 72, 1).rotateX(-Math.PI / 2), 0.15), new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: .8 })); rim.position.set(W.PLAZA.x, AVY, W.PLAZA.z); scene.add(rim); }
 
 // ---------------------------------------------------------------- geometry helpers
 const paint = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };

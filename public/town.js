@@ -43,6 +43,34 @@ export function buildTown(c) {
       if (rnd() < 0.3) { g.fillStyle = '#d6d9dc'; g.fillRect(x + 4, y + 80, 20, 20); g.strokeStyle = '#8b9096'; g.lineWidth = 2; g.beginPath(); g.arc(x + 14, y + 90, 7, 0, 7); g.stroke(); } }  // AC unit
     g.fillStyle = 'rgba(0,0,0,.08)'; for (let f = 0; f < 4; f++) g.fillRect(0, f * 128 + 122, w, 6);
     g.fillStyle = '#b9bdc2'; g.fillRect(124, 0, 5, h); }, true);
+  const bays = fn => { for (let f = 0; f < 4; f++) for (let k = 0; k < 4; k++) fn(k * 128, f * 128, k, f); };
+  const grain = (g, col, n = 2600) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${col},${rnd() * 0.09})`; g.fillRect(rnd() * 512, rnd() * 512, 2, 2 + rnd() * 4); } };
+  const glazing = (g, x, y, w, h) => { if (rnd() < 0.12) sky(g, x, y, w, h, '#ffeab0', '#d9a456'); else sky(g, x, y, w, h, '#9dbbd4', '#1f3248'); g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.6, y); g.lineTo(x, y + h * 0.55); g.fill(); };
+  const brickTex = canvasTex(512, 512, (g, w, h) => {                      // red brick, tall sash windows, stone lintels
+    g.fillStyle = '#c9b8a8'; g.fillRect(0, 0, w, h);
+    for (let y = 0, row = 0; y < h; y += 8, row++) for (let x = -(row % 2) * 10; x < w; x += 20) { g.fillStyle = `hsl(${8 + rnd() * 14},${38 + rnd() * 22}%,${35 + rnd() * 17}%)`; g.fillRect(x + 1, y + 1, 18, 6); }
+    bays((x, y) => { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 36, y + 22, 58, 90); glazing(g, x + 37, y + 24, 54, 84);
+      g.strokeStyle = '#efe9de'; g.lineWidth = 5; g.strokeRect(x + 37, y + 24, 54, 84); g.fillStyle = '#efe9de'; g.fillRect(x + 62, y + 24, 4, 84); g.fillRect(x + 37, y + 62, 54, 5);
+      g.fillStyle = '#d8cfbf'; g.fillRect(x + 30, y + 12, 68, 12); g.fillRect(x + 30, y + 108, 68, 9); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x + 32, y + 117, 66, 5); }); }, true);
+  const modernTex = canvasTex(512, 512, (g, w, h) => {                     // floor-to-ceiling glazing between white slabs, timber panels
+    g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, w, h); grain(g, '90,90,95', 1200);
+    bays((x, y, k) => { const timber = (k + (y / 128 | 0)) % 3 === 0; g.fillStyle = '#2b3138'; g.fillRect(x, y + 16, 128, 98); glazing(g, x + 4, y + 20, timber ? 74 : 120, 90);
+      g.fillStyle = '#454c55'; g.fillRect(x + 42, y + 20, 3, 90); if (!timber) g.fillRect(x + 84, y + 20, 3, 90);
+      if (timber) for (let t = 80; t < 126; t += 7) { g.fillStyle = `hsl(26,45%,${34 + rnd() * 16}%)`; g.fillRect(x + t, y + 20, 6, 90); }
+      if (rnd() < 0.3) { g.fillStyle = 'rgba(240,238,230,.75)'; g.fillRect(x + 4, y + 20, 38, 26 + rnd() * 50); } });
+    g.fillStyle = 'rgba(0,0,0,.2)'; for (let f = 0; f < 4; f++) g.fillRect(0, f * 128 + 114, w, 4); }, true);
+  const shutterTex = canvasTex(512, 512, (g, w, h) => {                    // old plaster, shutters, flower boxes
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); grain(g, '120,90,60', 5200);
+    for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(150,125,95,.07)'; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 14 + rnd() * 40, 10 + rnd() * 24, 0, 0, 7); g.fill(); }
+    const paintCol = ['#3f6b52', '#2f5877', '#7a4a32'];
+    bays((x, y, k, f) => { const col = paintCol[(k * 7 + f * 3) % 3]; glazing(g, x + 42, y + 28, 44, 72); g.strokeStyle = '#e9e2d2'; g.lineWidth = 5; g.strokeRect(x + 42, y + 28, 44, 72); g.fillStyle = '#e9e2d2'; g.fillRect(x + 62, y + 28, 4, 72);
+      for (const sx of [x + 18, x + 88]) { g.fillStyle = col; g.fillRect(sx, y + 27, 22, 75); g.fillStyle = 'rgba(0,0,0,.28)'; for (let r = 33; r < 98; r += 7) g.fillRect(sx + 3, y + r, 16, 2); }
+      g.fillStyle = '#b9ae99'; g.fillRect(x + 36, y + 102, 56, 7);
+      if (rnd() < 0.4) { g.fillStyle = '#8a5a3a'; g.fillRect(x + 38, y + 108, 52, 9); for (let n = 0; n < 22; n++) { g.fillStyle = pick(['#d6334a', '#f06ba0', '#3f8a44', '#3f8a44', '#f2c230']); g.beginPath(); g.arc(x + 40 + rnd() * 48, y + 104 + rnd() * 6, 2 + rnd() * 2.5, 0, 7); g.fill(); } } }); }, true);
+  const ribbonTex = canvasTex(512, 512, (g, w, h) => {                     // offices: continuous windows between stone bands
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); grain(g, '80,80,85', 1800);
+    for (let f = 0; f < 4; f++) { const y = f * 128; sky(g, 0, y + 40, w, 74, '#8fb0c9', '#23374d'); for (let x = 0; x < w; x += 32) { if (rnd() < 0.18) { g.fillStyle = 'rgba(232,236,240,.55)'; g.fillRect(x + 2, y + 40, 28, 14 + rnd() * 40); } g.fillStyle = '#3d4650'; g.fillRect(x, y + 40, 3, 74); }
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, y + 114, w, 5); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, y + 20, w, 2); } }, true);
   const DOORS = [];                                                        // where each shopfront's door is painted (px of 512)
   const atlasTex = canvasTex(2048, 1024, g => {                           // 16 shopfronts, 512 x 256 each
     SHOPS.forEach(([jp, en, bg, fg, kind], i) => {
@@ -80,13 +108,14 @@ export function buildTown(c) {
   const flatOff = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
   const mats = {
     shop: std({ map: atlasTex, emissiveMap: atlasTex, emissive: 0x2a2a2a, roughness: 0.45 }), apt: std({ map: aptTex, roughness: 0.75 }), glass: std({ map: glassTex, roughness: 0.12, metalness: 0.55 }),
+    brick: std({ map: brickTex, roughness: 0.85 }), modern: std({ map: modernTex, roughness: 0.45, metalness: 0.15 }), shutter: std({ map: shutterTex, roughness: 0.9 }), ribbon: std({ map: ribbonTex, roughness: 0.35, metalness: 0.25 }),
     solid: std({ roughness: 0.8 }), vsign: std({ map: vTex, emissiveMap: vTex, emissive: 0x777777, side: THREE.DoubleSide }),
-    pave: std({ map: paveTex, roughness: 0.92 }), lot: std({ map: lotTex, roughness: 0.95, ...flatOff }), path: std({ map: paveTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), lawn: std({ map: lawnTex, roughness: 1, ...flatOff }), flat: std({ roughness: 0.85, ...flatOff }),
+    pave: std({ map: paveTex, roughness: 0.92 }), lot: std({ map: lotTex, roughness: 0.95, ...flatOff }), drive: std({ map: lotTex, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), path: std({ map: paveTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), lawn: std({ map: lawnTex, roughness: 1, ...flatOff }), flat: std({ roughness: 0.85, ...flatOff }),
     window: new THREE.MeshStandardMaterial({ color: 0x9fd0ea, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.28 }),
     water: new THREE.MeshStandardMaterial({ color: 0x2f8fb5, roughness: 0.05, metalness: 0.3, ...flatOff }),
     neon: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   };
-  const CAST = { shop: false, apt: true, glass: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, path: false, neon: false };
+  const CAST = { shop: false, apt: true, glass: true, brick: true, modern: true, shutter: true, ribbon: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, drive: false, path: false, neon: false };
   const quads = new Map();   // merged geometry per 400 m cell
   const add = (mat, x, z, geo) => { const k = Math.floor(x / 400) * 64 + Math.floor(z / 400); let q = quads.get(k); if (!q) quads.set(k, q = {}); (q[mat] ||= []).push(geo); };
 
@@ -157,24 +186,56 @@ export function buildTown(c) {
     const set = SHOPS[type][4] === 'food' || SHOPS[type][4] === 'cafe' ? 1 : 0, key = DOORS[type] + ':' + set;
     (KIT[key] ||= frontKit(DOORS[type], set)).at.push({ x: cx, y: H, z: cz, ry, sx: w / 10, sy: 1, sz: 1 });
   }
-  function shop(cx, cz, ry, w, type, floors) {
-    const d = 10, kind = SHOPS[type][4], gh = 4.2, uh = floors * 3.2, top = gh + uh, tint = pick(WALLS), add1 = (mat, g) => add(mat, cx, cz, g);
-    storefront(cx, cz, ry, w, type, tint);
-    if (floors) {
-      add1('apt', place(boxFaces(w - 0.1, uh, d - 0.5, [0, 1, 4, 5], 1 / 12.8, tint), cx, cz, ry, 0, gh + uh / 2, -0.25));
-      for (let f = 1; f <= floors; f++) add1('solid', place(B(w, 0.14, d - 0.3, 0, 0, 0, '#9aa0a8'), cx, cz, ry, 0, gh + (f - 1) * 3.2 + 0.07, -0.25));
-      // stone sills and lintels standing out from every painted window, a balcony here and there
-      for (let f = 0; f < floors; f++) { const y = gh + f * 3.2; for (let x = -(w - 0.1) / 2 + 1.6; x + 1.2 < (w - 0.1) / 2; x += 3.2) { const [wx, wz] = at(cx, cz, ry, x, d / 2 - 0.44); I.sill.push({ x: wx, y: H + y, z: wz, ry }); }
-        if (rnd() < 0.22) { const [x, z] = at(cx, cz, ry, R(-w / 5, w / 5), d / 2 - 0.5); I.balcony.push({ x, y: H + y + 0.1, z, ry }); } }
-      add1('solid', place(B(w + 0.1, 0.45, d - 0.2, 0, 0, 0, '#7c828b'), cx, cz, ry, 0, top + 0.22, -0.2));
-      add1('solid', place(B(R(1.2, 2.2), R(0.6, 1.2), R(1, 1.8), 0, 0, 0, '#b4bac0'), cx, cz, ry, R(-w / 4, w / 4), top + 0.85, R(-3, 1)));
-      if (rnd() < 0.3) add1('solid', place(CYL(0.8, 0.8, 1.5, 10, 0, 0, 0, '#d7dade'), cx, cz, ry, R(-w / 4, w / 4), top + 1.6, -2));
-      if (rnd() < 0.55) add1('vsign', place(vQuad((rnd() * 8) | 0).rotateY(PI / 2), cx, cz, ry, w / 2 - 0.5, gh + 1.7, d / 2 + 0.35));
-    } else {                                                                // single storey: tiled gable roof
-      const roof = pick(['#3d4350', '#5a3a30', '#2f4a45']);
-      for (const s of [-1, 1]) add1('solid', place(B(w + 0.3, 0.22, d / 2 + 0.9, 0, 0, 0, roof).rotateX(s * 0.38), cx, cz, ry, 0, gh + 1.05, s * (d / 4 + 0.1)));
-      add1('solid', place(B(w + 0.4, 0.28, 0.5, 0, 0, 0, '#23272e'), cx, cz, ry, 0, gh + 2.05, 0));
+  const STYLES = [
+    { mat: 'apt', tints: WALLS, trim: '#e8e2d4', sills: true },
+    { mat: 'brick', tints: ['#ffffff', '#f0ddd2', '#d8c4b4', '#f6e6c8'], trim: '#ded4c2', sills: true },
+    { mat: 'shutter', tints: ['#f2c98a', '#e8a98a', '#f4e2b0', '#c9d8c0', '#f1ebdd', '#d8b4a0', '#bcd0da'], trim: '#efe6d4', sills: false },
+    { mat: 'modern', tints: ['#ffffff', '#eceae4', '#c9ced4', '#8d939b', '#e8dcc8'], trim: '#3a4048', sills: false },
+  ];
+  // what stands on a flat roof: a parapet round a gravel deck, then plant, tanks, panels or a terrace
+  function flatRoof(cx, cz, ry, w, d, top, wall, trim) {
+    const put = (g, x, y, z) => add('solid', cx, cz, place(g, cx, cz, ry, x, y, z)), box = (bw, bh, bd, col, x, y, z) => put(B(bw, bh, bd, 0, 0, 0, col), x, y, z);
+    box(w - 0.3, 0.12, d - 0.3, pick(['#77746c', '#5f6266', '#8a8478', '#6d5f55']), 0, top + 0.06, 0);
+    const ph = R(0.45, 1.05);
+    for (const [bw, bd, x, z] of [[w, 0.25, 0, d / 2 - 0.12], [w, 0.25, 0, -d / 2 + 0.12], [0.25, d - 0.5, w / 2 - 0.12, 0], [0.25, d - 0.5, -w / 2 + 0.12, 0]]) { box(bw, ph, bd, wall, x, top + ph / 2, z); box(bw + 0.14, 0.12, bd + 0.14, trim, x, top + ph + 0.06, z); }
+    const spots = [[-w / 4, -d / 4], [w / 4, -d / 4], [-w / 4, d / 5], [w / 4, d / 5]];
+    for (let n = 0, count = 1 + ((rnd() * 3) | 0); n < count; n++) {
+      const [x, z] = spots.splice((rnd() * spots.length) | 0, 1)[0], what = (rnd() * 6) | 0;
+      if (what === 0) { for (let k = 0; k < 2; k++) { box(1.1, 0.7, 0.8, '#c3c8cd', x + k * 1.25 - 0.6, top + 0.55, z); put(CYL(0.28, 0.28, 0.06, 10, 0, 0, 0, '#3d4248'), x + k * 1.25 - 0.6, top + 0.94, z); } }
+      else if (what === 1) { box(2.2, 2.2, 2.4, wall, x, top + 1.1, z); box(2.4, 0.18, 2.6, trim, x, top + 2.28, z); box(0.8, 1.7, 0.06, '#4a4038', x, top + 0.95, z + 1.22); }
+      else if (what === 2) { for (const dx of [-0.55, 0.55]) for (const dz of [-0.55, 0.55]) box(0.1, 1, 0.1, '#4a4d52', x + dx, top + 0.5, z + dz); put(CYL(0.85, 0.85, 1.4, 12, 0, 0, 0, pick(['#d7dade', '#8a6a4a', '#b9c2c8'])), x, top + 1.7, z); put(CYL(0.05, 0.92, 0.35, 12, 0, 0, 0, '#6b6f76'), x, top + 2.57, z); }
+      else if (what === 3) { for (let k = 0; k < 2; k++) { put(B(2.6, 0.08, 1.1, 0, 0, 0, '#1f3556').rotateX(0.42), x, top + 0.55, z + k * 1.35 - 0.7); box(2.4, 0.4, 0.08, '#8a9199', x, top + 0.3, z + k * 1.35 - 1.05); } }
+      else if (what === 4) { for (const dx of [-1.1, 1.1]) for (const dz of [-0.9, 0.9]) box(0.1, 2.1, 0.1, '#7a5636', x + dx, top + 1.05, z + dz); for (let k = -4; k <= 4; k++) box(0.1, 0.09, 2.1, '#8a6642', x + k * 0.27, top + 2.14, z); box(1, 0.55, 0.4, '#8a5a3a', x, top + 0.38, z - 0.9); box(1.1, 0.35, 0.55, '#3f8a44', x, top + 0.8, z - 0.9); }
+      else { box(0.7, 0.9, 0.7, wall, x, top + 0.55, z); box(0.9, 0.14, 0.9, trim, x, top + 1.07, z); put(CYL(0.04, 0.04, 2.2, 6, 0, 0, 0, '#55595f'), x + 0.9, top + 1.2, z); box(0.8, 0.04, 0.04, '#55595f', x + 0.9, top + 2.1, z); }
     }
+  }
+  function tileRoof(cx, cz, ry, w, d, base, roof) {
+    const add1 = g => add('solid', cx, cz, g);
+    for (const s of [-1, 1]) add1(place(B(w + 0.3, 0.22, d / 2 + 0.9, 0, 0, 0, roof).rotateX(s * 0.38), cx, cz, ry, 0, base + 1.05, s * (d / 4 + 0.1)));
+    add1(place(B(w + 0.4, 0.28, 0.5, 0, 0, 0, '#23272e'), cx, cz, ry, 0, base + 2.05, 0));
+    for (const e of [-1, 1]) { const g = new THREE.BufferGeometry(), x = e * (w / 2 - 0.05), tri = e > 0 ? [[x, 0, d / 2], [x, 0, -d / 2], [x, 1.95, 0]] : [[x, 0, -d / 2], [x, 0, d / 2], [x, 1.95, 0]];      // gable ends
+      g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); g.computeVertexNormals(); add1(place(paint(g, '#d9d0c0'), cx, cz, ry, 0, base, 0)); }
+    if (rnd() < 0.6) { add1(place(B(0.6, 1.4, 0.6, 0, 0, 0, '#9a5a46'), cx, cz, ry, R(-w / 3, w / 3), base + 1.9, -d / 5)); }
+  }
+  function shop(cx, cz, ry, w, type, floors) {
+    const d = 10, kind = SHOPS[type][4], gh = 4.2, uh = floors * 3.2, top = gh + uh, add1 = (mat, g) => add(mat, cx, cz, g);
+    const style = pick(STYLES), tint = pick(style.tints), base = style.mat === 'brick' ? '#9c5a48' : style.mat === 'modern' ? '#55595f' : tint, roofCol = pick(['#3d4350', '#8f4636', '#a8583a', '#2f4a45']);
+    storefront(cx, cz, ry, w, type, base);
+    const old = style.mat === 'brick' || style.mat === 'shutter';
+    if (floors) {
+      add1(style.mat, place(boxFaces(w - 0.1, uh, d - 0.5, [0, 1, 4, 5], 1 / 12.8, tint), cx, cz, ry, 0, gh + uh / 2, -0.25));
+      add1('solid', place(B(w + 0.1, 0.22, d - 0.1, 0, 0, 0, style.trim), cx, cz, ry, 0, gh + 0.08, -0.2));                    // string course over the shop
+      for (let f = 0; f < floors; f++) { const y = gh + f * 3.2;
+        if (style.mat === 'modern') { if (f) { add1('solid', place(B(w - 0.2, 0.18, 1, 0, 0, 0, '#e4e4e0'), cx, cz, ry, 0, y, d / 2 - 0.05)); add1('window', place(B(w - 0.4, 0.95, 0.05, 0, 0, 0, '#ffffff'), cx, cz, ry, 0, y + 0.56, d / 2 + 0.4)); add1('solid', place(B(w - 0.35, 0.08, 0.1, 0, 0, 0, '#2b3036'), cx, cz, ry, 0, y + 1.06, d / 2 + 0.4)); } continue; }
+        if (style.sills) for (let x = -(w - 0.1) / 2 + 1.6; x + 1.2 < (w - 0.1) / 2; x += 3.2) { const [wx, wz] = at(cx, cz, ry, x, d / 2 - 0.44); I.sill.push({ x: wx, y: H + y, z: wz, ry }); }
+        if (rnd() < (old ? 0.16 : 0.3)) { const [x, z] = at(cx, cz, ry, R(-w / 5, w / 5), d / 2 - 0.5); I.balcony.push({ x, y: H + y + 0.1, z, ry }); } }
+      for (const e of [-1, 1]) add1('solid', place(B(0.14, uh, 0.14, 0, 0, 0, old ? '#5a5148' : style.trim), cx, cz, ry, e * (w / 2 - 0.12), gh + uh / 2, d / 2 - 0.46));      // downpipes and edge trim
+      if (old && floors <= 2 && rnd() < 0.55) { add1('solid', place(B(w + 0.1, 0.3, d - 0.1, 0, 0, 0, style.trim), cx, cz, ry, 0, top + 0.1, -0.2)); tileRoof(cx, cz, ry, w, d - 0.3, top, roofCol); }
+      else { if (old) add1('solid', place(B(w + 0.35, 0.34, d + 0.05, 0, 0, 0, style.trim), cx, cz, ry, 0, top - 0.05, -0.15));                                  // cornice
+        flatRoof(cx, cz, ry, w - 0.05, d - 0.4, top + 0.1, style.mat === 'brick' ? '#9c5a48' : tint, style.trim); }
+      if (rnd() < 0.4) add1('vsign', place(vQuad((rnd() * 8) | 0).rotateY(PI / 2), cx, cz, ry, w / 2 - 0.5, gh + 1.7, d / 2 + 0.35));
+    } else if (rnd() < 0.6) tileRoof(cx, cz, ry, w, d, gh, roofCol);
+    else flatRoof(cx, cz, ry, w, d - 0.3, gh, base, style.trim);
     if (kind !== 'bank' && kind !== 'mart') add1('solid', place(B(w - 0.7, 0.09, 1.5, 0, 0, 0, kind === 'food' ? '#2a2018' : pick(AWN)).rotateX(0.3), cx, cz, ry, 0, 2.88, d / 2 + 0.7));
     if (kind === 'food') for (const lx of [-w / 2 + 0.8, -w / 2 + 1.7, w / 2 - 1.7, w / 2 - 0.8]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 1.15); I.lantern.push({ x, y: H + 2.55, z, ry }); }
     if (kind === 'cafe') for (const lx of [-w / 4, w / 4]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 2.1); prop(I.table, x, z, ry, 0.4); I.umbrella.push({ x, y: H + 0.05, z, ry: R(0, 6), c: pick([0xd8433b, 0xf2efe6, 0x2f7d6b, 0xe9a32f]) });
@@ -206,17 +267,43 @@ export function buildTown(c) {
     add1('solid', B(w + 1.9, pod, d + 1.9, cx, H + pod / 2, cz, '#cfcac0'));
     for (const [ry, len, off] of [[0, w + 2, d / 2 + 1], [PI, w + 2, d / 2 + 1], [PI / 2, d + 2, w / 2 + 1], [-PI / 2, d + 2, w / 2 + 1]]) { const n = Math.max(1, Math.round(len / 10)); for (let i = 0; i < n; i++) add1('shop', place(atlasQuad(pick(ANY), len / n - 0.15, pod - 0.1), cx, cz, ry, -len / 2 + (i + 0.5) * len / n, pod / 2, off)); }
     add1('solid', B(w + 3, 0.5, d + 3, cx, H + pod + 0.25, cz, '#80858e'));
-    let yb = pod + 0.5, tw = w, td = d; const tiers = floors > 16 ? [[0.55, 1], [0.27, 0.76], [0.18, 0.5]] : floors > 8 ? [[0.7, 1], [0.3, 0.72]] : [[1, 1]];
-    for (const [fr, sc] of tiers) {
-      const f = Math.max(2, Math.round(floors * fr)), h = f * 4; tw = snap4(w * sc); td = snap4(d * sc);
-      add1(kind === 'glass' ? 'glass' : 'apt', boxFaces(tw, h, td, [0, 1, 4, 5], 1 / 16, tint).translate(cx, H + yb + h / 2, cz));
-      if (kind === 'glass') { for (let i = 0; i <= 1; i++) for (let j = 0; j <= 1; j++) add1('solid', B(0.5, h, 0.5, cx + (i - 0.5) * tw, H + yb + h / 2, cz + (j - 0.5) * td, '#c9d2da')); }
-      else for (let level = 0; level < f; level++) for (const s of [-1, 1]) for (let x = -tw / 2 + 2; x <= tw / 2 - 2; x += 4) I.balcony.push({ x: cx + x, y: H + yb + level * 4 + 0.5, z: cz + s * td / 2, ry: s > 0 ? 0 : PI });
-      add1('solid', B(tw + 0.9, 0.8, td + 0.9, cx, H + yb + h + 0.4, cz, kind === 'glass' ? '#4f5a66' : '#6b6f76')); yb += h + 0.8;
+    const skin = kind === 'glass' ? pick(['glass', 'glass', 'ribbon', 'ribbon']) : pick(['apt', 'brick', 'modern', 'modern', 'shutter']);
+    const hue = skin === 'brick' ? pick(['#ffffff', '#ecd8cc', '#d8c0ae']) : skin === 'ribbon' ? pick(['#e8e2d6', '#d8d4cc', '#c9b8a0', '#f2f2ee', '#b8c0c8', '#c89a84']) : skin === 'modern' ? pick(['#ffffff', '#e8e4da', '#b9c0c8', '#d8c8ac']) : tint;
+    const trim = skin === 'glass' ? '#4f5a66' : skin === 'brick' ? '#d8cfbf' : '#8a8f96', yb0 = pod + 0.5, tall = floors * 4;
+    let yb = yb0, tw = w, td = d;
+    const balconies = (bx, bz, bw, bd, y0, f) => { if (skin !== 'apt' && skin !== 'modern') return; for (let level = 0; level < f; level++) for (const s of [-1, 1]) for (let x = -bw / 2 + 2; x <= bw / 2 - 2; x += skin === 'apt' ? 4 : 8) I.balcony.push({ x: bx + x, y: H + y0 + level * 4 + 0.5, z: bz + s * bd / 2, ry: s > 0 ? 0 : PI }); };
+    const block = (bx, bz, bw, bd, y0, h) => {
+      add1(skin, boxFaces(bw, h, bd, [0, 1, 4, 5], 1 / 16, hue).translate(bx, H + y0 + h / 2, bz));
+      if (skin === 'glass') for (let i = 0; i <= 1; i++) for (let j = 0; j <= 1; j++) add1('solid', B(0.5, h, 0.5, bx + (i - 0.5) * bw, H + y0 + h / 2, bz + (j - 0.5) * bd, '#c9d2da'));
+      add1('solid', B(bw + 0.9, 0.8, bd + 0.9, bx, H + y0 + h + 0.4, bz, trim));
+    };
+    const shape = floors > 8 ? pick(kind === 'glass' ? ['setback', 'shaft', 'slab', 'round', 'twin', 'fins'] : ['setback', 'shaft', 'slab', 'twin']) : pick(['shaft', 'slab', 'shaft']);
+    if (shape === 'setback') {
+      for (const [fr, sc] of floors > 16 ? [[0.55, 1], [0.27, 0.76], [0.18, 0.5]] : [[0.7, 1], [0.3, 0.72]]) {
+        const f = Math.max(2, Math.round(floors * fr)), h = f * 4; tw = snap4(w * sc); td = snap4(d * sc); block(cx, cz, tw, td, yb, h); balconies(cx, cz, tw, td, yb, f); yb += h + 0.8; }
+    } else if (shape === 'round') {
+      const r = Math.min(w, d) / 2, n = Math.round(2 * PI * r / 16), g = new THREE.CylinderGeometry(r, r, tall, 28, 1, true), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, n), uv.getY(i) * tall / 16);
+      add1(skin, paint(g, hue).translate(cx, H + yb + tall / 2, cz));
+      for (let f = 0; f <= floors; f += 4) add1('solid', CYL(r + 0.25, r + 0.25, 0.35, 28, cx, H + yb + f * 4, cz, trim));
+      yb += tall; add1('solid', CYL(r + 0.4, r + 0.4, 1, 28, cx, H + yb + 0.5, cz, trim)); add1('solid', CYL(r * 0.55, r * 0.7, 3.2, 24, cx, H + yb + 2.6, cz, '#c9d2da')); yb += 4.2; tw = td = r;
+    } else if (shape === 'twin') {
+      const bw = snap4(w * 0.45), tallA = tall, tallB = Math.round(floors * R(0.62, 0.85)) * 4;
+      block(cx - w / 2 + bw / 2, cz, bw, d, yb, tallA); block(cx + w / 2 - bw / 2, cz, bw, d, yb, tallB); balconies(cx - w / 2 + bw / 2, cz, bw, d, yb, floors);
+      if (w - 2 * bw > 0.5) add1('solid', B(w - 2 * bw + 0.4, 3, 6, cx, H + yb + Math.round(tallB * 0.7), cz, trim));                         // sky bridge
+      add1('solid', B(bw - 2, 0.6, d - 2, cx + w / 2 - bw / 2, H + yb + tallB + 1.1, cz, '#3f8a44'));                                              // roof garden on the lower one
+      yb += tallA + 0.8; tw = bw; td = d;
+    } else {
+      td = shape === 'slab' ? snap4(d * 0.6) : d; block(cx, cz, w, td, yb, tall); balconies(cx, cz, w, td, yb, floors);
+      if (shape === 'slab') add1('solid', B(3.2, tall + 3.5, td + 0.7, cx + w * 0.18, H + yb + (tall + 3.5) / 2, cz, skin === 'brick' ? '#8f4f3e' : '#c9ccd2'));              // lift core standing proud
+      if (shape === 'fins') for (let x = -w / 2; x <= w / 2 + 0.1; x += 4) for (const s of [-1, 1]) add1('solid', B(0.35, tall + 2.4, 0.9, cx + x, H + yb + tall / 2 + 1.2, cz + s * (td / 2 + 0.3), '#e4e8ec'));
+      yb += tall + 0.8;
+      if (shape === 'shaft' && floors > 10) { for (const s of [-1, 1]) { add1('solid', B(w * 0.8, 3.4, 0.4, cx, H + yb + 1.7, cz + s * td * 0.4, trim)); add1('solid', B(0.4, 3.4, td * 0.8, cx + s * w * 0.4, H + yb + 1.7, cz, trim)); } }
     }
-    for (let i = 0, n = 2 + ((rnd() * 3) | 0); i < n; i++) add1('solid', B(R(1.6, 3), R(1, 1.8), R(1.4, 2.6), cx + R(-tw / 2 + 2.5, tw / 2 - 2.5), H + yb + 0.7, cz + R(-td / 2 + 2.5, td / 2 - 2.5), '#a2a8ae'));
-    if (floors >= 10) { add1('solid', B(0.18, 7 + floors * 0.25, 0.18, cx + tw * 0.2, H + yb + 3.5 + floors * 0.12, cz, '#bcc2c9')); add1('solid', B(0.5, 0.5, 0.5, cx + tw * 0.2, H + yb + 7 + floors * 0.25, cz, '#ff3b30')); }
-    if (floors >= 22) { add1('solid', CYL(Math.min(tw, td) / 2.6, Math.min(tw, td) / 2.6, 0.2, 20, cx - tw * 0.1, H + yb + 0.1, cz, '#3a3f46')); add1('solid', B(0.6, 0.05, 4, cx - tw * 0.1, H + yb + 0.23, cz, '#ffffff')); }
+    const roofW = shape === 'twin' ? tw : shape === 'round' ? tw : tw, roofX = shape === 'twin' ? cx - w / 2 + tw / 2 : cx;
+    for (let i = 0, n = shape === 'round' ? 0 : 2 + ((rnd() * 3) | 0); i < n; i++) add1('solid', B(R(1.6, 3), R(1, 1.8), R(1.4, 2.6), roofX + R(-roofW / 2 + 2.2, roofW / 2 - 2.2), H + yb + 0.7, cz + R(-td / 2 + 2.2, td / 2 - 2.2), '#a2a8ae'));
+    if (floors >= 10 && rnd() < 0.7) { const mx = roofX + (shape === 'round' ? 0 : roofW * 0.2); add1('solid', B(0.18, 7 + floors * 0.25, 0.18, mx, H + yb + 3.5 + floors * 0.12, cz, '#bcc2c9')); add1('solid', B(0.5, 0.5, 0.5, mx, H + yb + 7 + floors * 0.25, cz, '#ff3b30')); }
+    else if (floors >= 22 && shape !== 'round') { add1('solid', CYL(Math.min(roofW, td) / 2.6, Math.min(roofW, td) / 2.6, 0.2, 20, roofX, H + yb + 0.1, cz, '#3a3f46')); add1('solid', B(0.6, 0.05, 4, roofX, H + yb + 0.23, cz, '#ffffff')); }
     lots.push({ cx, cz, w, d, h: yb, y: H });
   }
   // fill a rectangle with towers on a loose grid
@@ -360,8 +447,8 @@ export function buildTown(c) {
     }
     return out;
   }
-  function greenPark(cx, cz, rx, rz, { own = false, name = null } = {}) {
-    const inside = (x, z, k = 1) => ((x - cx) / (rx * k)) ** 2 + ((z - cz) / (rz * k)) ** 2 < 1;
+  function greenPark(cx, cz, rx, rz, { own = false, name = null, area = null } = {}) {
+    const inside = (x, z, k = 1) => area ? area(x, z) : ((x - cx) / (rx * k)) ** 2 + ((z - cz) / (rz * k)) ** 2 < 1;
     const free = (x, z, gap = 10) => inside(x, z) && (own || !taken(x, z)) && W.anyRoadDist(x, z, gap + 6) > gap && W.carve(x, z) < 0.1 && W.terrainH(x, z) > 1.8;
     const ground = (x, z) => (H = W.terrainH(x, z));
     for (let x = cx - rx; x < cx + rx; x += 5) for (let z = cz - rz; z < cz + rz; z += 5) if (own && free(x + 2.5, z + 2.5, 9.5)) drapeGrid('lawn', x, z, 5, 5, 0.06, '#e6f2dc');
@@ -389,7 +476,13 @@ export function buildTown(c) {
     const spotFor = r => { for (let n = 0; n < 260; n++) { const x = cx + R(-rx, rx) * 0.75, z = cz + R(-rz, rz) * 0.75; if (used.some(u => Math.hypot(u[0] - x, u[1] - z) < u[2] + r + 3) || !offPath(x, z, r + 1.2)) continue;
       let lo = 1e9, hi = -1e9, ok = true; for (let a = 0; a < 6.28 && ok; a += 0.8) for (const k of [0, 1]) { const px = x + Math.cos(a) * r * k, pz = z + Math.sin(a) * r * k, h = W.terrainH(px, pz); lo = Math.min(lo, h); hi = Math.max(hi, h); if (!free(px, pz, 9)) ok = false; }
       if (ok && hi - lo < 0.9) { used.push([x, z, r]); H = hi; return [x, z]; } } return null; };
-    for (const r of own ? [8, 6] : [17, 11, 8]) { const at0 = spotFor(r); if (!at0) continue; const [x, z] = at0, turn = R(0, 6);
+    // the big pond lies in the middle of the park, well away from the streets and the backs of houses
+    const heart = r => { let best = null, far = 0; for (let n = 0; n < 400; n++) { const x = cx + R(-rx, rx), z = cz + R(-rz, rz); if (!free(x, z, 9)) continue; let d = 0;
+        while (d < 90) { let ok = true; for (let a = 0; a < 6.28 && ok; a += 0.5) ok = free(x + Math.cos(a) * (d + 4), z + Math.sin(a) * (d + 4), 9); if (!ok) break; d += 4; }
+        if (d <= far || d < r + 6) continue; let lo = 1e9, hi = -1e9; for (let a = 0; a < 6.28; a += 0.5) { const h = W.terrainH(x + Math.cos(a) * r, z + Math.sin(a) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+        if (hi - lo < 0.9) { far = d; best = [x, z, hi]; } }
+      if (!best) return null; used.push([best[0], best[1], r]); H = best[2]; return best; };
+    for (const r of own ? [8, 6] : [22, 17, 12, 8]) { const at0 = own ? spotFor(r) : heart(r); if (!at0) continue; const [x, z] = at0, turn = R(0, 6);
       blob('solid', x, z, r * 1.12, H + 0.1, '#b9b09a', 0.14, turn); blob('water', x, z, r * 0.96, H + 0.16, '#ffffff', 0.14, turn); c.solidAdd(x, z, r * 0.9);
       for (let a = 0; a < 6.28; a += 2.6 / r) { const d = r * (1.08 + 0.14 * (Math.sin(a * 3 + turn) * 0.6 + Math.sin(a * 5 + turn * 2) * 0.4)), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
         if (rnd() < 0.6) add('solid', x, z, paint(new THREE.IcosahedronGeometry(R(0.25, 0.6), 0).scale(1, 0.6, 1).translate(px, W.terrainH(px, pz) + 0.15, pz), pick(['#9a948a', '#aaa39a', '#807a72'])));
@@ -461,7 +554,7 @@ export function buildTown(c) {
   function claim(cx, cz, w, d, ry = 0, spread = 1.8, road = 9.2) {
     let lo = 1e9, hi = -1e9;
     if (!vacant(rect(cx, cz, w, d, ry))) return false;
-    if (!footprint(cx, cz, w, d, ry, (x, z) => { if (W.anyRoadDist(x, z, 14) < road || W.carveNear(x, z) > 0.15 || W.pavedAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
+    if (!footprint(cx, cz, w, d, ry, (x, z) => { if (W.anyRoadDist(x, z, 14) < road || W.carveNear(x, z) > 0.15 || W.pavedAt(x, z) || W.parkAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
     H = lo + (hi - lo) * 0.5; reserve(cx, cz, w, d, ry); return true;
   }
   // nearest free axis-aligned lot to a wanted spot
@@ -565,7 +658,22 @@ export function buildTown(c) {
     if (claim(2400, 2220, 12, 12, 0, 4, 10)) { add('solid', 2400, 2220, CYL(3, 3.6, 22, 12, 2400, H + 11, 2220, '#d9dde1')); add('glass', 2400, 2220, boxFaces(10, 5, 10, [0, 1, 4, 5], 1 / 16, '#a8d4ee').translate(2400, H + 24.5, 2220)); add('solid', 2400, 2220, B(11, 0.8, 11, 2400, H + 27.4, 2220, '#8a9199')); c.solidAdd(2400, 2220, 3.6); } }
 
   // ---------------------------------------------------------------- one-off big places
-  const once = (px, pz, w, d, fn) => { const p = findLot(px, pz, w, d); if (p) fn(...p); };
+  // everything standing off the road gets a way in: the shortest clear run from a lot to a street, laid as asphalt
+  function access(cx, cz, w, d, reach = 48) {
+    let best = null;
+    for (let a = 0; a < 16; a++) { const dx = Math.cos(a * PI / 8), dz = Math.sin(a * PI / 8), edge = Math.min(Math.abs(dx) > 0.01 ? w / 2 / Math.abs(dx) : 1e9, Math.abs(dz) > 0.01 ? d / 2 / Math.abs(dz) : 1e9);
+      for (let t = edge; t < edge + reach && (!best || t - edge < best.len); t += 2) { const x = cx + dx * t, z = cz + dz * t;
+        if (W.anyRoadDist(x, z, 14) < 6.5) { best = { len: t - edge, from: [cx + dx * (edge - 3), cz + dz * (edge - 3)], to: [x, z] }; break; }
+        if ((t > edge + 2 && taken(x, z)) || W.carve(x, z) > 0.1 || W.parkAt(x, z)) break; } }
+    return best;
+  }
+  function driveway([ax, az], [bx, bz], wide = 4.2) {
+    const len = Math.hypot(bx - ax, bz - az); if (len < 1) return; const n = Math.ceil(len / 3), nx = -(bz - az) / len * wide / 2, nz = (bx - ax) / len * wide / 2;
+    for (let k = 0; k < n; k++) { const p = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x0, z0] = p(k / n), [x1, z1] = p((k + 1) / n);
+      const v = [[x0 - nx, z0 - nz], [x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz]].map(([x, z]) => [x, W.terrainH(x, z) + 0.08, z]), tri = [v[0], v[1], v[2], v[0], v[2], v[3]];
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tri.flatMap(q => [q[0] / 8, q[2] / 8]), 2)); g.computeVertexNormals(); add('drive', x0, z0, paint(g, '#e8e8ea')); }
+  }
+  const once = (px, pz, w, d, fn) => { const p = findLot(px, pz, w, d); if (!p) return; fn(...p); const way = access(p[0], p[1], w, d, 90); if (way) driveway(way.from, way.to, 6); };
   for (const [x, z] of [[-90, -560], [820, -40], [-860, 640], [330, 1000], [1700, -700], [2480, -300], [-600, -1330], [1500, 900], [-2150, 700]]) once(x, z, 48, 44, (px, pz) => gasStation(px, pz + 2));
   for (const [x, z] of [[420, -120], [-520, 700], [650, -620], [-780, -880], [2000, 900], [-2300, 600], [450, 1250]]) once(x, z, 28, 36, (px, pz) => konbini(px, pz - 6));
   for (const [x, z] of [[500, -330], [-750, 330], [700, 1330], [2000, -1850]]) once(x, z, 110, 80, (px, pz) => supermarket(px - 55, pz - 40, px + 55, pz + 40));
@@ -604,7 +712,7 @@ export function buildTown(c) {
     if (neon < 14) { const name = NEON[neon % NEON.length]; neon++; for (const s of [-1, 1]) bigSign(cx + s * (w / 2 + 1.6), 12, cz, s * PI / 2, w + 2, 4.4, name, null, '#160a24', col); }
     return true;
   }
-  const CONT = [0xd6322c, 0x2160c4, 0x2f9e44, 0xe8a317, 0x8a8f98, 0x7b2d8b];
+  const CONT = [0x9c4a3c, 0x3d5878, 0x4a6a50, 0xa8843c, 0x7d8288, 0x8a5a40, 0xb9bcc0];     // weathered steel, not toy colours
   function warehouse(cx, cz, ry) {
     if (!claim(cx, cz, 30, 20, ry, 2.4, 10)) return false;
     const a1 = (mat, g) => add(mat, cx, cz, g), col = pick(['#b4bac0', '#a8896a', '#8fa0b0', '#c9c2b4', '#9a6a52']);
@@ -627,10 +735,11 @@ export function buildTown(c) {
   const mainPts = []; for (let i = 0; i < W.ROAD.N; i += 2) mainPts.push({ x: W.ROAD.X[i], z: W.ROAD.Z[i], tx: W.ROAD.TX[i], tz: W.ROAD.TZ[i], s: i * W.ROAD.ds });
   const streets = [mainPts, ...W.SIDE_ROADS.filter((_, i) => !['ring', 'track', 'local'].includes(W.SIDE_ROADS.kinds[i])), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'ring'), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'local')];
   // one frontage lot: p on the road, side = which side. Returns the length used along the road.
+  const recent = [];
   function frontage(kind, p, side) {
     const nx = -p.tz * side, nz = p.tx * side, ry = Math.atan2(-nx, -nz), spot2 = off => [p.x + nx * off, p.z + nz * off];
-    const shopLot = (types, minF, maxF) => { const w = Math.round(R(8, 12) * 2) / 2, type = pick(types), cafe = SHOPS[type][4] === 'cafe', back = cafe ? 14 : 11.5, [x, z] = spot2(back + 5);
-      if (!claim(x, z, w, 10.4, ry, 1.8)) return 0; shop(x, z, ry, w - 0.2, type, minF + ((rnd() * (maxF - minF + 1)) | 0)); return w + 0.3; };
+    const shopLot = (types, minF, maxF) => { const w = Math.round(R(8, 12) * 2) / 2; let type = pick(types); for (let n = 0; n < 4 && recent.includes(type); n++) type = pick(types); const cafe = SHOPS[type][4] === 'cafe', back = cafe ? 14 : 11.5, [x, z] = spot2(back + 5);
+      if (!claim(x, z, w, 10.4, ry, 1.8)) return 0; recent.push(type); if (recent.length > 3) recent.shift(); shop(x, z, ry, w - 0.2, type, minF + ((rnd() * (maxF - minF + 1)) | 0)); return w + 0.3; };
     if (kind === 'downtown') { if (rnd() < 0.45) { const w = snap4(R(18, 26)), [x, z] = spot2(13 + w * 0.7); return tallOne(x, z, w, Math.round(R(9, 28)), rnd() < 0.65 ? 'glass' : 'apt') ? w + 5 : 0; } return shopLot(ANY, 2, 4); }
     if (kind === 'business') { const w = snap4(R(18, 28)), [x, z] = spot2(14 + w * 0.7); return tallOne(x, z, w, Math.round(R(5, 13)), 'glass') ? w + 12 : 0; }
     if (kind === 'oldtown') return shopLot(ANY, 0, 2);
@@ -665,15 +774,16 @@ export function buildTown(c) {
     for (let x = d.x - d.rx; x <= d.x + d.rx; x += step) for (let z = d.z - d.rz; z <= d.z + d.rz; z += step) {
       if (((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 > 1) continue;
       const px = x + R(-step * 0.35, step * 0.35), pz = z + R(-step * 0.35, step * 0.35), roll = rnd(); if (taken(px, pz) || W.carve(px, pz) > 0.1) continue;
-      if (Math.hypot((px - W.RIVERSIDE.x) / W.RIVERSIDE.rx, (pz - W.RIVERSIDE.z) / W.RIVERSIDE.rz) < 1) continue;     // no car parks or yards inside the big park
+      if (W.parkAt(px, pz)) continue;     // no car parks or yards inside the big park
       if (d.kind === 'downtown' && roll < 0.6) { if (tallOne(px, pz, snap4(R(18, 24)), Math.round(R(8, 34)), rnd() < 0.7 ? 'glass' : 'apt')) continue; }
       else if (d.kind === 'business' && roll < 0.55) { if (tallOne(px, pz, snap4(R(18, 28)), Math.round(R(4, 14)), 'glass')) continue; }
       else if (d.kind === 'casino' && roll < 0.55) { if (casino(px, pz, snap4(R(18, 28)), Math.round(R(7, 18)))) continue; }
       else if (d.kind === 'campus' && roll < 0.5) { if (tallOne(px, pz, 20, Math.round(R(2, 5)), 'apt')) continue; }
       else if (d.kind === 'port') { if (roll < 0.15) crane(px, pz); else if (roll < 0.55) containers(px, pz); else if (roll < 0.9) warehouse(px, pz, 0); continue; }
-      else if (['downtown', 'business', 'shopping', 'food', 'oldtown'].includes(d.kind) && roll < 0.35) { if (claim(px, pz, 19, 15, 0, 2)) { carPark(px - 9.5, pz - 7.5, px + 9.5, pz + 7.5, 0.55); continue; } }
+      else if (['downtown', 'business', 'shopping', 'food', 'oldtown'].includes(d.kind) && roll < 0.35) { const way = access(px, pz, 19, 15, 30); if (way && claim(px, pz, 19, 15, 0, 2)) { carPark(px - 9.5, pz - 7.5, px + 9.5, pz + 7.5, 0.55); driveway(way.from, way.to, 5); continue; } }
       // a garden tree or two
-      for (let k = 0; k < 2; k++) { const tx = px + R(-5, 5), tz = pz + R(-5, 5); if (!taken(tx, tz) && W.anyRoadDist(tx, tz, 12) > 10 && W.carve(tx, tz) < 0.1) kinds.push({ x: tx, y: W.terrainH(tx, tz) - 0.2, z: tz, ry: R(0, 6), sx: R(0.38, 0.7) }); }
+      for (let k = 0; k < 2; k++) { const tx = px + R(-5, 5), tz = pz + R(-5, 5); if (d.kind === 'desert' && W.anyRoadDist(tx, tz, 34) > 30) continue;     // palms are planted by homes, not strewn across the sand
+        if (!taken(tx, tz) && W.anyRoadDist(tx, tz, 12) > 10 && W.carve(tx, tz) < 0.1) kinds.push({ x: tx, y: W.terrainH(tx, tz) - 0.2, z: tz, ry: R(0, 6), sx: R(0.38, 0.7) }); }
     }
   }
   const builtHomes = homeAt.map(a => a.length);
@@ -749,7 +859,7 @@ export function buildTown(c) {
       const mix = MIX[W.zoneAt(p.x, p.z)] || MIX.valley; side = -side;
       const name = pick(mix), off = name === 'billboard' ? 12 : name === 'floodlight' ? 11 : 22, x = p.x - p.tz * side * off, z = p.z + p.tx * side * off;
       const ry = name === 'billboard' ? Math.atan2(-p.tx, -p.tz) - side * 0.35 : Math.atan2(p.tz * side, -p.tx * side);
-      if (ROADSIDE[name](x, z, ry)) next = along + R(45, 75);
+      if (ROADSIDE[name](x, z, ry)) { next = along + R(45, 75); if (!['billboard', 'floodlight', 'mesa', 'bales'].includes(name)) driveway([p.x - p.tz * side * 5, p.z + p.tx * side * 5], [p.x - p.tz * side * (off - 4), p.z + p.tx * side * (off - 4)], 3.6); }
     }
   }
   W.SIDE_ROADS.forEach((road, i) => {                    // tyre walls round the race track
@@ -759,10 +869,10 @@ export function buildTown(c) {
         for (let k = 0; k < 2; k++) add('solid', x, z, CYL(0.7, 0.7, 0.5, 8, x, h + 0.25 + k * 0.52, z, k ? ((along / 20 | 0) % 2 ? '#d6322c' : '#f4f4f0') : '#17181b')); c.solidAdd(x, z, 0.7); } }
   });
   // ---- what is left open in town is green on purpose: the big park between the food quarter and the shops, groves elsewhere
-  greenPark(W.RIVERSIDE.x, W.RIVERSIDE.z, W.RIVERSIDE.rx, W.RIVERSIDE.rz, { name: W.RIVERSIDE.name });
+  greenPark(W.RIVERSIDE.x, W.RIVERSIDE.z, W.RIVERSIDE.rx, W.RIVERSIDE.rz, { name: W.RIVERSIDE.name, area: W.parkAt });
   for (let x = -1180; x < 1120; x += 17) for (let z = -800; z < 1000; z += 17) {
     const px = x + R(-6, 6), pz = z + R(-6, 6);
-    if (!W.inCity(px, pz) || W.districtAt(px, pz) || ((px - W.RIVERSIDE.x) / (W.RIVERSIDE.rx + 5)) ** 2 + ((pz - W.RIVERSIDE.z) / (W.RIVERSIDE.rz + 5)) ** 2 < 1 || W.fbm(px / 75, pz / 75) < 0.52) continue;
+    if (!W.inCity(px, pz) || W.districtAt(px, pz) || W.parkAt(px, pz) || W.fbm(px / 75, pz / 75) < 0.52) continue;
     if (taken(px, pz) || W.anyRoadDist(px, pz, 18) < 12 || W.carve(px, pz) > 0.1 || W.terrainH(px, pz) < 1.8 || W.pavedAt(px, pz)) continue;
     H = W.terrainH(px, pz); tree(px, pz, R(0.55, 0.9)); }
 
@@ -770,7 +880,7 @@ export function buildTown(c) {
   homes.forEach((g, i) => instances(g, stdV, homeAt[i].splice(builtHomes[i]), { receive: true }));
 
   // ---------------------------------------------------------------- build the merged meshes and the instances
-  for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); }
+  for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); list.length = 0; m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); }
 
   const G = list => merge(list);
   for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'mid' }); instances(k.glass, mats.window, k.at, { cast: false, lod: 'small' }); }

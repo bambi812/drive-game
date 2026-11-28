@@ -272,7 +272,7 @@ for (const [key, [cx, cz, r]] of Object.entries(ROUNDABOUTS)) addLane('Roundabou
 
 // nearest side road: d = distance to its centre line (Infinity beyond maxD), y = its height there, half = half width
 const SG = 32, sideGrid = new Map(), SQ = { d: Infinity, y: 0, half: SIDE_HALF };
-const gridLane = pts => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], seg = { a, b }; for (let gx = Math.floor(Math.min(a.x, b.x) / SG); gx <= Math.floor(Math.max(a.x, b.x) / SG); gx++) for (let gz = Math.floor(Math.min(a.z, b.z) / SG); gz <= Math.floor(Math.max(a.z, b.z) / SG); gz++) { const k = gx * 4096 + gz; let l = sideGrid.get(k); if (!l) sideGrid.set(k, l = []); l.push(seg); } } };
+const gridLane = pts => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], seg = { a, b, lane: pts }; for (let gx = Math.floor(Math.min(a.x, b.x) / SG); gx <= Math.floor(Math.max(a.x, b.x) / SG); gx++) for (let gz = Math.floor(Math.min(a.z, b.z) / SG); gz <= Math.floor(Math.max(a.z, b.z) / SG); gz++) { const k = gx * 4096 + gz; let l = sideGrid.get(k); if (!l) sideGrid.set(k, l = []); l.push(seg); } } };
 SIDE_ROADS.forEach(gridLane);
 
 // ---------- open paved ground (counts as road for the tyres) ----------
@@ -337,7 +337,6 @@ export const DISTRICTS = [
 ];
 export const districtAt = (x, z, grow = 1) => DISTRICTS.find(d => ((x - d.x) / (d.rx * grow)) ** 2 + ((z - d.z) / (d.rz * grow)) ** 2 < 1) || null;
 // the built-up middle of the map, with the gaps between its quarters: parkland and lawns there, never farmland
-export const RIVERSIDE = { x: -390, z: 500, rx: 150, rz: 175, name: 'RIVERSIDE PARK' };   // the big park: its lawn is the ground itself
 export const inCity = (x, z, grow = 1) => ((x + 30) / (1150 * grow)) ** 2 + ((z - 100) / (900 * grow)) ** 2 < 1;
 export const SPOTS = [
   { id: 'park', name: 'Fun Park', x: 1245, z: -57, r: 95 }, { id: 'stadium', name: 'Stadium', x: 1700, z: 220, r: 120 }, { id: 'turbines', name: 'Wind Farm', x: 1254, z: -1159, r: 110 },
@@ -371,6 +370,15 @@ export const PADS = (() => { // circular flat pads; the overlook sits beside the
     ...GARAGES.map(g => ({ x: g.cx, z: g.cz, r: 17, h: g.y - 0.15, blend: 25, name: g.id }))];
 })();
 
+// the big park: a whole block with a street on every side (x, z is its middle, rx, rz the half sizes of its box)
+export const RIVERSIDE = { x: -387, z: 508, rx: 158, rz: 160, name: 'RIVERSIDE PARK',
+  poly: [[-550, 384], [-470, 372], [-405, 350], [-393, 387], [-373, 432], [-347, 471], [-315, 501], [-271, 525], [-232, 541], [-232, 637], [-294, 636], [-394, 648], [-515, 668], [-519, 630], [-527, 550], [-539, 467]] };
+export function parkAt(x, z) {
+  let within = false; const p = RIVERSIDE.poly;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) within = !within;
+  return within;
+}
+
 // ---------- neighbourhood streets: every district gets its own street network, so buildings stand along streets in real blocks ----------
 // per kind: [distance between streets, how far the district may be turned (rad), how much a street curves (m)]
 const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 0, 3], shopping: [72, 0.05, 5], food: [66, 0.14, 9], oldtown: [60, 0.4, 11], campus: [96, 0.1, 7], port: [110, 0.02, 0],
@@ -385,7 +393,9 @@ const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 
   const buildable = (d, x, z) => ((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 < 0.94 && !pavedAt(x, z) && carve(x, z) < 0.02 && carve(x + 16, z) < 0.1 && carve(x - 16, z) < 0.1 && carve(x, z + 16) < 0.1 && carve(x, z - 16) < 0.1
     && !MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 + 14 && Math.abs(z - m.z) < MALL_D / 2 + 14) && !SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r + 10) && !PADS.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 18)
     && !GARAGES.some(g => Math.hypot(x - g.cx, z - g.cz) < 52) && !Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 22)
-    && !(Math.abs(x - PROMENADE.x) < PROMENADE.hl + 9 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 9);
+    && !(Math.abs(x - PROMENADE.x) < PROMENADE.hl + 9 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 9) && !parkAt(x - 8, z) && !parkAt(x + 8, z);
+  const blocked = (x, z) => carve(x, z) > 0.05 || parkAt(x - 8, z) || pavedAt(x, z) || Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r - 3) || MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 && Math.abs(z - m.z) < MALL_D / 2)
+    || SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r) || (Math.abs(x - PROMENADE.x) < PROMENADE.hl + 5 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 5);
   DISTRICTS.forEach((d, n) => {
     const plan = PLAN[d.kind]; if (!plan) return; const [gap, turn, curve] = plan, rnd = mulberry(7001 + n * 131), a = (rnd() - 0.5) * 2 * turn, ux = Math.cos(a), uz = Math.sin(a), R = Math.hypot(d.rx, d.rz);
     const lines = [];
@@ -402,7 +412,7 @@ const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 
     }
     // a dead end runs on to a road that is close ahead; a street is only kept if it can be reached from the road network
     const reachOn = (run, atEnd) => { const e = atEnd ? run[run.length - 1] : run[0], b = atEnd ? run[run.length - 4] : run[3], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, dx = (e[0] - b[0]) / l, dz = (e[1] - b[1]) / l, add = [];
-      for (let t = 4; t <= 48; t += 4) { const x = e[0] + dx * t, z = e[1] + dz * t; if (carve(x, z) > 0.05 || Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r - 3)) return; add.push([x, z]); if (closest(x, z) < 3.2) { atEnd ? run.push(...add) : run.unshift(...add.reverse()); return; } } };
+      for (let t = 4; t <= 112; t += 4) { const x = e[0] + dx * t, z = e[1] + dz * t; if (blocked(x, z)) return; add.push([x, z]); if (closest(x, z) < 3.2) { atEnd ? run.push(...add) : run.unshift(...add.reverse()); return; } } };
     let wait = lines, more = true;
     while (more) { more = false; wait = wait.filter(run => {
       reachOn(run, true); reachOn(run, false);
@@ -410,6 +420,24 @@ const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 
       const ctrl = run.filter((_, i) => i % 4 === 0 && i < run.length - 2); ctrl.push(run[run.length - 1]);
       addLane(d.name + ' street', 'local', ctrl); const lane = SIDE_ROADS[SIDE_ROADS.length - 1]; gridLane(lane); for (const p of lane) know(p.x, p.z, p.tx, p.tz); more = true; return false; }); }
   });
+
+  // no street stops in the middle of nowhere: each one is cut back to its last junction, and one that meets only one road is dropped
+  const meets = (p, self) => { if (roadQuery(p.x, p.z, 12).d < 6) return true; const cx = Math.floor(p.x / SG), cz = Math.floor(p.z / SG);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) { const l = sideGrid.get(i * 4096 + j); if (!l) continue;
+      for (const { a, b, lane } of l) { if (lane === self) continue; const ex = b.x - a.x, ez = b.z - a.z, u = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(p.x - a.x - ex * u, p.z - a.z - ez * u) < 4.5) return true; } }
+    return false; };
+  const regrid = () => { sideGrid.clear(); SIDE_ROADS.forEach(gridLane); };
+  for (let again = true; again;) {
+    again = false; regrid();
+    for (let k = SIDE_ROADS.length - 1; k >= 0; k--) {
+      if (SIDE_ROADS.kinds[k] !== 'local') continue;
+      const lane = SIDE_ROADS[k]; let i = 0, j = lane.length - 1;
+      while (i < j && !meets(lane[i], lane)) i++;
+      while (j > i && !meets(lane[j], lane)) j--;
+      if (j <= i || lane[j].s - lane[i].s < 24) { SIDE_ROADS.splice(k, 1); SIDE_ROADS.names.splice(k, 1); SIDE_ROADS.kinds.splice(k, 1); again = true; regrid(); continue; }
+      if (i > 0 || j < lane.length - 1) { const s0 = lane[i].s, cut = lane.slice(i, j + 1); for (const p of cut) p.s -= s0; SIDE_ROADS[k] = cut; again = true; regrid(); }
+    }
+  }
 })();
 
 // ---------- natural relief away from the roads ----------
