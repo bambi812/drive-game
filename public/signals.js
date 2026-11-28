@@ -39,6 +39,9 @@ function build() {
 }
 export const SIGNALS = build();
 
+// the arms that get a zebra crossing: where two roads leave at a sharp angle only one does, or the stripes would pile up
+export const crossingArms = s => s.arms.reduce((kept, a) => (kept.some(b => a.x * b.x + a.z * b.z > 0.45) ? kept : [...kept, a]), []);
+
 // which of the two phases a car heading (dx, dz) belongs to
 export const groupOf = (s, dx, dz) => (Math.abs(dx * s.ax + dz * s.az) > 0.7 ? 0 : 1);
 const into = (s, group, t) => (((t + s.offset - group * CYCLE / 2) % CYCLE) + CYCLE) % CYCLE;        // seconds since this direction turned green

@@ -17,6 +17,9 @@ import { makeTrafficTypes } from './traffic-models.js';
 import { createRealTraffic } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
+import { createPedestrians } from './pedestrians.js';
+import { SIGNALS } from './signals.js';
+import { createPedestrianView } from './pedestrians-view.js';
 import { EngineSound } from './engine-sound.js';
 import { initHud, initDebug, speedLines } from './hud.js';
 import { createFx, makeCarFx } from './fx.js';
@@ -235,6 +238,7 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   const plain = asphaltTextures(true), asphalt = new THREE.MeshStandardMaterial({ map: plain.map, roughnessMap: plain.rough, roughness: 1, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   buildJunctions({ scene, roads, asphalt, paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
 // pavements with a kerb along every road inside a district, and zebra crossings where one stops at a side street
+const WALKS = [];
 { const walkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8f9092'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 150 + Math.random() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speckle(g, w, h, 700, .12); });
   const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95, side: THREE.DoubleSide }), zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   const cells = new Map(), cell = (mat, x, z) => { const k = mat + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { mat, pos: [], uv: [], idx: [] }); return c; };
@@ -249,14 +253,15 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
     for (const p of dense) p.w = reach(p, half);
     let lastZebra = -99;
     for (const side of [-1, 1]) {
-      let prev = null;
+      let prev = null, walk = null;
       dense.forEach((p, i) => {
         const outer = p.w, free = outer > 0 && [inner, (inner + outer) / 2, outer].every(l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; });
         if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.w; quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
           quad(c, [at(prev, side * inner, -0.05), at(prev, side * inner, 0.11), at(p, side * inner, -0.05), at(p, side * inner, 0.11)]); quad(c, [at(prev, side * po, -0.3), at(prev, side * po, 0.11), at(p, side * outer, -0.3), at(p, side * outer, 0.11)]); }
         // the pavement stops here: paint a crossing a few metres back
-        if (side > 0 && !free && prev && p.w && i > 5 && i - lastZebra > 11) { const q = dense[i - 3]; lastZebra = i; if (q.w && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
+        if (side > 0 && !free && prev && p.w && i > 5 && i - lastZebra > 11) { const q = dense[i - 3]; lastZebra = i; if (q.w && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15 && !SIGNALS.some(s => Math.hypot(s.x - q.x, s.z - q.z) < 22)) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
             for (let l = -half + 0.6; l < half - 0.5; l += 1.2) quad(c, [at(q, l, 0.07), at(q, l + 0.55, 0.07), at(r, l, 0.07), at(r, l + 0.55, 0.07)]); } }
+        if (free) { if (!walk) WALKS.push(walk = []); const [x, y, z] = at(p, side * (inner + 0.9), 0.11); walk.push({ x, y, z }); } else walk = null;
         prev = free ? p : null;
       });
     }
@@ -331,6 +336,7 @@ const lampGeo = merge([paint(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 6).trans
 const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
 townTaken = town.taken;
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
+const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS) });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
 const cityLots = town.lots;
 {
@@ -923,6 +929,7 @@ function netFrame(dt, c) {
   for (const k of trafTypes) k.n = 0;
   realTraffic.begin(); const nearR = 230 * settings.drawDistance;
   signals.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, now);
+  pedestrians.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, dt, camera.position, walker?.active ? { x: walker.x, z: walker.z, speed: 0 } : { x: c.x, z: c.z, speed: c.u }, 110 * settings.drawDistance);
   for (const T of net.traf) {
     if (!trafficShown(T)) { T.ds = T.s; T.quiet = undefined; continue; }
     const age = Math.min(0.3, (now - T.t) / 1000), tgt = T.s + T.dir * T.v * age; T.ds += wrapS(tgt - T.ds) * (1 - Math.exp(-14 * dt)); T.ds = (T.ds + W.ROAD_LEN) % W.ROAD_LEN;

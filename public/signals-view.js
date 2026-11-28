@@ -2,7 +2,7 @@
 // zebra crossings and stop lines on the asphalt, and lamps that follow the shared clock.
 import * as THREE from 'three';
 import * as W from './world.js';
-import { SIGNALS, stateOf, groupOf, STOP } from './signals.js';
+import { SIGNALS, stateOf, groupOf, crossingArms, STOP } from './signals.js';
 
 const LAMPS = [['red', 0xff2a20, 5.92], ['amber', 0xffb020, 5.58], ['green', 0x2fe06a, 5.24]], DARK = 0x161616;
 
@@ -10,16 +10,16 @@ export function buildSignals({ scene, merge, paint, instances, stdV, solidAdd })
   const heightAt = (x, z) => { const q = W.roadQuery(x, z, 8); if (q.d < 6.5) return q.y; const s = W.sideQuery(x, z, 8); return s.d < 5.5 ? s.y : W.terrainH(x, z); };
   const onRoad = (x, z) => W.roadQuery(x, z, 10).d < 6.6 || W.sideQuery(x, z, 10).d < 5.4;
   const poles = [], heads = [], zebra = [], bars = [];
-  for (const sig of SIGNALS) for (const arm of sig.arms) {
+  for (const sig of SIGNALS) { const crossings = crossingArms(sig); for (const arm of sig.arms) {
     const ax = arm.x, az = arm.z, ry = Math.atan2(ax, az), rx = az, rz = -ax;      // (rx, rz): to the right of a driver coming in
-    for (let k = -4.2; k <= 4.2; k += 1.4) { const x = sig.x + ax * 7.4 + rx * k, z = sig.z + az * 7.4 + rz * k; zebra.push({ x, y: heightAt(x, z) + 0.035, z, ry }); }
+    if (crossings.includes(arm)) for (let k = -4.2; k <= 4.2; k += 1.4) { const x = sig.x + ax * 7.4 + rx * k, z = sig.z + az * 7.4 + rz * k; zebra.push({ x, y: heightAt(x, z) + 0.035, z, ry }); }
     for (let k = 0.6; k <= 4.4; k += 0.95) { const x = sig.x + ax * (STOP + 0.6) + rx * k, z = sig.z + az * (STOP + 0.6) + rz * k; bars.push({ x, y: heightAt(x, z) + 0.035, z, ry }); }
     let side = 6.5; while (side < 10 && onRoad(sig.x + ax * STOP + rx * side, sig.z + az * STOP + rz * side)) side += 1;
     const x = sig.x + ax * STOP + rx * side, z = sig.z + az * STOP + rz * side; if (onRoad(x, z)) continue;
     const y = heightAt(sig.x + ax * STOP, sig.z + az * STOP), reach = side - 2.6, group = groupOf(sig, -ax, -az);
     poles.push({ x, y, z, ry, sx: reach, sy: 1, sz: 1 }); solidAdd(x, z, 0.2);
     for (const off of [0, reach]) heads.push({ x: x - rx * off, y, z: z - rz * off, ry, sig, group });          // one on the pole, one over the lane
-  }
+  } }
   const box = (w, h, d, x, y, z, c) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
   // the arm is one metre long here and stretched per pole to reach over the lane
   instances(paint(new THREE.CylinderGeometry(0.11, 0.15, 6.4, 8).translate(0, 3.2, 0), '#454b54'), stdV, poles.map(p => ({ x: p.x, y: p.y, z: p.z, ry: p.ry })));
