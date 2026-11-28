@@ -586,7 +586,7 @@ let walker = null;                       // set once the walking character exist
 function respawn(s, keepSpeed) {
   announceTeleport(); const p = roadAt(s), c = newCar(p.x, p.z, Math.atan2(p.tx, p.tz)); if (keepSpeed && player.st) { c.u = player.st.u; } player.st = c; camS.yaw = c.yaw; if (window.__resetFx) window.__resetFx(); damage.repair();
 }
-const camS = { mode: 0, yaw: 0, orbitYaw: 0, orbitPitch: 0, drag: false, fov: 62 };
+const camS = { mode: 1, yaw: 0, orbitYaw: 0, orbitPitch: 0, drag: false, fov: 60, idle: 9, back: 1 };
 chooseCar(CARS[localStorage.getItem('lastCar')] ? localStorage.getItem('lastCar') : DEFAULT_CAR); respawn(nearS0(0, 900));   // start with the car used last time
 function nearS0(x, z) { return roadQuery(x, z, 1e4).s; }
 
@@ -646,7 +646,7 @@ addEventListener('mousemove', e => {
   if (garage.open) { garage.az -= e.movementX * 0.006; garage.el = Math.max(0.03, Math.min(1.2, garage.el + e.movementY * 0.004)); return; }
   if (mode === 'fly') { fly.yaw -= e.movementX * 0.004; fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - e.movementY * 0.004)); }
   else if (mode === 'foot') { walker.camYaw -= e.movementX * 0.005; walker.camPitch = Math.max(-0.35, Math.min(1.1, walker.camPitch + e.movementY * 0.004)); }
-  else { camS.orbitYaw -= e.movementX * 0.006; camS.orbitPitch = Math.max(-0.3, Math.min(0.9, camS.orbitPitch + e.movementY * 0.005)); }
+  else { camS.idle = 0; camS.orbitYaw = shortAng(camS.orbitYaw - e.movementX * 0.006); camS.orbitPitch = Math.max(-0.3, Math.min(0.9, camS.orbitPitch + e.movementY * 0.005)); }
 });
 function readInput(dt) {
   const K = prefs.keys, s = prefs.s, down = a => !!keys[K[a]];
@@ -740,30 +740,32 @@ function driftZoneHint(c, now) {
 function updateHud(c, S) { hud.draw(c, S, { thr: inp.throttle, abs: settings.abs, tcs: settings.tcs, esc: settings.esc, manual: settings.manual, car, boost: S.turbo ? c.boost : 0 }, performance.now()); }
 
 // ---- camera
-// modes (C): 0 chase near, 1 chase far, 2 hood, 3 bumper. Fixed-distance follow (chase-cam.js), smoothed heading, drift swing, ground collision, impact shake, look-back (B)
+// GTA-style third person. modes (C): 0 close, 1 medium, 2 far, 3 first person. Fixed-distance follow (chase-cam.js), a heading that trails the car, free look with the mouse held (drifts back once you drive on), ground and building collision, impact shake, look-back (B)
 const chase = newChaseState(); let rough = 0, peek = 0;      // peek: how far the chase camera looks into the corner (m)
 function chaseCamera(c, dt) {
   const m = camS.mode, sp = Math.abs(c.u), slip = Math.atan2(c.v, Math.max(sp, 4));
   const slideSwing = sp > 6 ? Math.max(-0.55, Math.min(0.55, -Math.sign(slip) * Math.max(0, Math.abs(slip) - 0.09) * 0.9)) : 0;   // swing only in a real slide (> 5 degrees): wheelspin wiggle does not move the view
   const step = chaseStep(chase, { y: c.y, kmh: c.kmh }, m, dt), cam = { ...step, dist: step.dist * settings.camDist, height: step.height * settings.camHeight, fov: step.fov + settings.fov };
   lookBack += ((keys[prefs.keys.lookBack] ? 1 : 0) - lookBack) * (1 - Math.exp(-9 * dt));
-  const want = c.yaw + slideSwing * (m < 2 ? 1 : 0.2), d = Math.atan2(Math.sin(want - camS.yaw), Math.cos(want - camS.yaw));
-  camS.yaw += d * (1 - Math.exp(-(camS.drag ? 0 : (c.u < -1 ? 2.2 : 4.5)) * dt));
-  if (!camS.drag) { camS.orbitYaw *= Math.exp(-1.6 * dt); camS.orbitPitch *= Math.exp(-1.6 * dt); }
+  const want = c.yaw + slideSwing * (m < 3 ? 1 : 0.2), d = Math.atan2(Math.sin(want - camS.yaw), Math.cos(want - camS.yaw));
+  camS.yaw += d * (1 - Math.exp(-(camS.drag ? 0 : (c.u < -1 ? 1.8 : 3.4)) * dt));
+  camS.idle = camS.drag ? 0 : camS.idle + dt;
+  if (camS.idle > 1.4 && sp > 2) { camS.orbitYaw *= Math.exp(-2.4 * dt); camS.orbitPitch *= Math.exp(-2.4 * dt); }      // parked, the view stays where you left it
   const ang = camS.yaw + camS.orbitYaw + lookBack * Math.PI, fx = Math.sin(ang), fz = Math.cos(ang);
   rough += (((c.kind === 'road' || c.air) ? 0 : Math.min(1, c.kmh / 120)) - rough) * (1 - Math.exp(-4 * dt)); shake *= Math.exp(-3.2 * dt);
   const sh = (shake * 0.4 + rough * 0.012) * settings.camShake, nx = (Math.sin(t * 61) + Math.sin(t * 37.3)) * 0.5 * sh, ny = (Math.sin(t * 53.1) + Math.cos(t * 29)) * 0.5 * sh;
-  if (m >= 2) {                                              // hood / bumper: rigidly attached, slight lag in orientation
-    const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw), fwd = m === 2 ? 0.45 : 2.05, hgt = m === 2 ? 1.28 : 0.62;
+  if (m >= 3) {                                              // first person: rigidly attached, slight lag in orientation
+    const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw), fwd = 0.45, hgt = 1.28;
     camera.position.set(c.x + s0 * fwd + nx, c.y + hgt + ny, c.z + c0 * fwd); const ly = camS.yaw + camS.orbitYaw + lookBack * Math.PI; camera.lookAt(camera.position.x + Math.sin(ly) * 30, camera.position.y - 0.1 + camS.orbitPitch * 2, camera.position.z + Math.cos(ly) * 30);
   } else {
     const tx = c.x - fx * cam.dist, tz = c.z - fz * cam.dist, ty = Math.max(cam.y + cam.height + camS.orbitPitch * 6, groundAt(tx, tz) + 0.9);
     // keep the camera out of buildings: march from the car toward the camera and stop short of solid props
     let back = 1;
     for (let k = 1; k <= 8; k++) { const f = k / 8, px = c.x + (tx - c.x) * f, pz = c.z + (tz - c.z) * f, arr = solids.get(sKey(Math.floor(px / 16), Math.floor(pz / 16))); if (!arr) continue; let hit = false; for (const o of arr) { if (o.hw) { if (Math.abs(px - o.x) < o.hw + 0.8 && Math.abs(pz - o.z) < o.hd + 0.8) { hit = true; break; } } } if (hit) { back = Math.max(0.18, f - 0.14); break; } }
+    camS.back = back < camS.back ? back : camS.back + (back - camS.back) * (1 - Math.exp(-3 * dt)); back = camS.back;     // pull in at once, ease back out
     camera.position.set(c.x + (tx - c.x) * back + nx, cam.y + (ty - cam.y) * back + ny, c.z + (tz - c.z) * back);
     peek += ((c.u > 5 ? Math.max(-1.6, Math.min(1.6, c.r * 2.6)) : 0) - peek) * (1 - Math.exp(-3.5 * dt));
-    const ahead = (3 + cam.ahead) * (1 - lookBack * 2), side = peek * (1 - lookBack); camera.lookAt(c.x + fx * ahead + fz * side, cam.y + 1.1, c.z + fz * ahead - fx * side);
+    const ahead = (2.4 + cam.ahead) * (1 - lookBack * 2), side = peek * (1 - lookBack); camera.lookAt(c.x + fx * ahead + fz * side, cam.y + 1.4, c.z + fz * ahead - fx * side);
   }
   camS.fov = cam.fov; if (Math.abs(camera.fov - camS.fov) > 0.05) { camera.fov = camS.fov; camera.updateProjectionMatrix(); }
 }
@@ -1209,7 +1211,7 @@ const menu = initMenu({
     { label: () => 'Reset car on the road', run: () => placeOnRoad(player.st.x, player.st.z), show: () => !race.id },
     { label: () => 'Leaderboard', run: () => UI.toggleLeaderboard() },
     { label: () => 'Next car', run: () => nextCar(), stay: true },
-    { label: () => 'Camera: ' + ['chase', 'far', 'hood', 'bumper'][camS.mode], run: () => { camS.mode = (camS.mode + 1) % 4; }, stay: true },
+    { label: () => 'Camera: ' + ['close', 'medium', 'far', 'first person'][camS.mode], run: () => { camS.mode = (camS.mode + 1) % 4; }, stay: true },
     { label: () => 'Settings and keys', run: () => settingsUI.open() },
     { label: () => 'Photo mode', run: () => photoMode(true), show: () => !race.id && !touch },
     ...[...SPOTS.map(([name, x, z]) => ({ label: () => 'Teleport: ' + name, run: () => teleportTo(name, x, z), show: () => !!touch && !race.id })), { label: () => 'Teleport: Garage', run: () => teleportGarage(), show: () => !!touch && !race.id }],
