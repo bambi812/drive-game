@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
-import { houseGeo, villaGeo } from './scenery.js';
+import { villaGeo } from './scenery.js';
+import { houseModels } from './houses.js';
 import { buildYards } from './yards.js';
 
 // shopfront atlas: [name, second line, sign colour, text colour, kind]
@@ -17,7 +18,7 @@ const SHOPS = [
 const FOOD = [0, 1, 2, 11], CAFES = [3, 4], RETAIL = [6, 7, 8, 9, 10, 13, 15], ANY = [...FOOD, ...CAFES, ...RETAIL, 5, 12];
 
 export function buildTown(c) {
-  const { scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, stdV, trees: TG } = c;
+  const { lod, scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, stdV, trees: TG } = c;
   let H = 6;                                        // ground height of the lot being built
   const PI = Math.PI, pick = a => a[(rnd() * a.length) | 0], snap4 = v => Math.max(8, Math.round(v / 4) * 4);
   const B = (w, h, d, x, y, z, col) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col);
@@ -73,6 +74,12 @@ export function buildTown(c) {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); grain(g, '80,80,85', 1800);
     for (let f = 0; f < 4; f++) { const y = f * 128; sky(g, 0, y + 40, w, 74, '#8fb0c9', '#23374d'); for (let x = 0; x < w; x += 32) { if (rnd() < 0.18) { g.fillStyle = 'rgba(232,236,240,.55)'; g.fillRect(x + 2, y + 40, 28, 14 + rnd() * 40); } g.fillStyle = '#3d4650'; g.fillRect(x, y + 40, 3, 74); }
       g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, y + 114, w, 5); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, y + 20, w, 2); } }, true);
+  const stoneTex = canvasTex(512, 512, (g, w, h) => {                     // dressed stone, tall arched windows
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); grain(g, '120,105,80', 3600);
+    g.strokeStyle = 'rgba(110,95,70,.28)'; g.lineWidth = 2; for (let y = 0, row = 0; y < h; y += 32, row++) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (row % 2) * 32; x < w; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }
+    bays((x, y) => { for (const dx of [26, 72]) { g.fillStyle = '#cfc4ae'; g.beginPath(); g.arc(x + dx + 15, y + 38, 20, Math.PI, 0); g.fill(); g.fillRect(x + dx - 5, y + 38, 40, 70);
+      glazing(g, x + dx, y + 38, 30, 66); g.beginPath(); g.fillStyle = '#41586e'; g.arc(x + dx + 15, y + 39, 15, Math.PI, 0); g.fill(); g.fillStyle = '#efe7d6'; g.fillRect(x + dx + 13, y + 24, 3, 80); g.fillRect(x + dx, y + 60, 30, 3); }
+      g.fillStyle = '#d9cfba'; g.fillRect(x + 14, y + 108, 100, 8); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x + 16, y + 116, 96, 5); }); }, true);
   const DOORS = [];                                                        // where each shopfront's door is painted (px of 512)
   const atlasTex = canvasTex(2048, 1024, g => {                           // 16 shopfronts, 512 x 256 each
     SHOPS.forEach(([jp, en, bg, fg, kind, mark], i) => {
@@ -110,7 +117,7 @@ export function buildTown(c) {
   const flatOff = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
   const mats = {
     shop: std({ map: atlasTex, emissiveMap: atlasTex, emissive: 0x2a2a2a, roughness: 0.45 }), apt: std({ map: aptTex, roughness: 0.75 }), glass: std({ map: glassTex, roughness: 0.12, metalness: 0.55 }),
-    brick: std({ map: brickTex, roughness: 0.85 }), modern: std({ map: modernTex, roughness: 0.45, metalness: 0.15 }), shutter: std({ map: shutterTex, roughness: 0.9 }), ribbon: std({ map: ribbonTex, roughness: 0.35, metalness: 0.25 }),
+    brick: std({ map: brickTex, roughness: 0.85 }), modern: std({ map: modernTex, roughness: 0.45, metalness: 0.15 }), shutter: std({ map: shutterTex, roughness: 0.9 }), stone: std({ map: stoneTex, roughness: 0.85 }), ribbon: std({ map: ribbonTex, roughness: 0.35, metalness: 0.25 }),
     solid: std({ roughness: 0.8 }), vsign: std({ map: vTex, emissiveMap: vTex, emissive: 0x777777, side: THREE.DoubleSide }),
     pave: std({ map: paveTex, roughness: 0.92 }), lot: std({ map: lotTex, roughness: 0.95, ...flatOff }), drive: std({ map: lotTex, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), path: std({ map: paveTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), lawn: std({ map: lawnTex, roughness: 1, ...flatOff }), flat: std({ roughness: 0.85, ...flatOff }),
     window: new THREE.MeshStandardMaterial({ color: 0x9fd0ea, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.28 }),
@@ -118,9 +125,10 @@ export function buildTown(c) {
     water: new THREE.MeshStandardMaterial({ color: 0x2f8fb5, roughness: 0.05, metalness: 0.3, ...flatOff }),
     neon: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   };
-  const CAST = { shop: false, apt: true, glass: true, brick: true, modern: true, shutter: true, ribbon: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, drive: false, path: false, neon: false };
+  mats.fine = mats.solid;     // small details: no shadows, and only drawn from close by
+  const CAST = { fine: false, shop: false, apt: true, glass: true, brick: true, modern: true, shutter: true, stone: true, ribbon: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, drive: false, path: false, neon: false };
   const quads = new Map();   // merged geometry per 400 m cell
-  const add = (mat, x, z, geo) => { const k = Math.floor(x / 400) * 64 + Math.floor(z / 400); let q = quads.get(k); if (!q) quads.set(k, q = {}); (q[mat] ||= []).push(geo); };
+  const add = (mat, x, z, geo) => { const c = mat === 'fine' ? 200 : 400, k = (Math.floor(x / c) * 256 + Math.floor(z / c)) * 2 + (c === 200 ? 1 : 0); let q = quads.get(k); if (!q) quads.set(k, q = {}); (q[mat] ||= []).push(geo); };
 
   // ---------------------------------------------------------------- placement helpers (local frame: the front of a building is +z)
   const place = (g, cx, cz, ry, lx = 0, ly = 0, lz = 0) => g.translate(lx, ly, lz).rotateY(ry).translate(cx, H, cz);
@@ -143,7 +151,7 @@ export function buildTown(c) {
   }
 
   // ---------------------------------------------------------------- repeated small things (instanced at the end)
-  const I = { sill: [], lantern: [], table: [], chair: [], umbrella: [], car: [], bench: [], vendR: [], vendB: [], balcony: [], bay: [], pole: [], busstop: [], post: [], bollard: [], tree: [], sakura: [], planter: [], bin: [], palm: [], pine: [], box: [], stoop: [], mailbox: [] };
+  const I = { sill: [], lantern: [], table: [], chair: [], umbrella: [], car: [], bench: [], vendR: [], vendB: [], balcony: [], bay: [], pole: [], busstop: [], post: [], bollard: [], tree: [], sakura: [], planter: [], bin: [], palm: [], pine: [], box: [], mailbox: [] };
   const CAR_COLS = [0xf4f4f4, 0x23262b, 0xb9bec5, 0x9d1f26, 0x1f4f96, 0xe8c33a, 0x2f7d55, 0x6a6f77, 0xdadde1, 0x111316];
   const parkCar = (x, z, ry) => { I.car.push({ x, y: H + 0.07, z, ry: ry + (rnd() - 0.5) * 0.04, c: pick(CAR_COLS) }); solidRect(x, z, 1.85, 4.3, ry); };
   const tree = (x, z, s = R(0.45, 0.6), sak = false) => { (sak ? I.sakura : I.tree).push({ x, y: H, z, ry: R(0, 6), sx: s, c: sak ? 0xffffff : new THREE.Color().setHSL(R(0.27, 0.34), 0.3, R(0.8, 1.0)).getHex() }); c.solidAdd(x, z, 0.35); };
@@ -200,22 +208,70 @@ export function buildTown(c) {
     { mat: 'brick', tints: ['#ffffff', '#f0ddd2', '#d8c4b4', '#f6e6c8'], trim: '#ded4c2', sills: true },
     { mat: 'shutter', tints: ['#f2c98a', '#e8a98a', '#f4e2b0', '#c9d8c0', '#f1ebdd', '#d8b4a0', '#bcd0da'], trim: '#efe6d4', sills: false },
     { mat: 'modern', tints: ['#ffffff', '#eceae4', '#c9ced4', '#8d939b', '#e8dcc8'], trim: '#3a4048', sills: false },
+    { mat: 'stone', tints: ['#e9ddc4', '#d8cfc0', '#f1e8d8', '#d9c3a4', '#cdd0cc'], trim: '#e6dcc6', sills: false },
   ];
+  const BASE = { brick: '#9c5a48', modern: '#55595f' };
+  // what is built out from the upper floors of a shop house, a different choice on each building
+  function dress(cx, cz, ry, w, d, gh, floors, style, tint, wallCol) {
+    const put = (g, x, y, z) => add('fine', cx, cz, place(g, cx, cz, ry, x, y, z)), box = (bw, bh, bd, col, x, y, z) => put(B(bw, bh, bd, 0, 0, 0, col), x, y, z);
+    const big = (bw, bh, bd, col, x, y, z) => add('solid', cx, cz, place(B(bw, bh, bd, 0, 0, 0, col), cx, cz, ry, x, y, z));
+    const front = d / 2 - 0.5, span = w - 0.1, n = Math.max(1, Math.floor((span - 0.4) / 3.2)), X = k => -span / 2 + 1.6 + k * 3.2, uh = floors * 3.2, m = style.mat;
+    const old = m !== 'modern';
+    const bayAt = n > 1 && m !== 'modern' && rnd() < 0.28 ? (rnd() * n) | 0 : -1;
+    if (bayAt >= 0) {                                                       // a column of bay windows standing out
+      add(m, cx, cz, place(boxFaces(2.5, uh - 0.7, 0.7, [4, 0, 1], 1 / 12.8, tint), cx, cz, ry, X(bayAt), gh + 0.4 + (uh - 0.7) / 2, front + 0.35));
+      big(2.8, 0.22, 0.95, style.trim, X(bayAt), gh + 0.35, front + 0.4); big(2.8, 0.28, 0.95, style.trim, X(bayAt), gh + uh - 0.2, front + 0.4);
+    }
+    const feat = pick(old ? ['lintel', 'flowers', 'juliet', 'awnings', 'pilasters', 'lintel', 'juliet'] : m === 'brick' && rnd() < 0.35 ? ['stairs'] : ['fins', 'frame', 'boards', 'none']);
+    const cloth = pick(AWN), flower = pick(['#d6334a', '#f06ba0', '#f2c230', '#ffffff']);
+    for (let fl = 0; fl < floors; fl++) for (let k = 0; k < n; k++) {
+      if (k === bayAt) continue; const x = X(k), y = gh + fl * 3.2;
+      if (feat === 'lintel') { box(m === 'apt' ? 2.4 : 1.7, 0.2, 0.2, style.trim, x, y + 2.8, front + 0.07); box(0.22, 0.34, 0.24, style.trim, x, y + 2.85, front + 0.08); }
+      else if (feat === 'flowers') { if (rnd() < 0.75) { box(1.5, 0.22, 0.32, '#7a5236', x, y + 0.5, front + 0.18); for (let i = -2; i <= 2; i++) put(paint(new THREE.OctahedronGeometry(0.17, 0), i % 2 ? '#4c9440' : flower), x + i * 0.3, y + 0.72, front + 0.2); } }
+      else if (feat === 'juliet') { box(1.9, 0.07, 0.07, '#23262b', x, y + 1.45, front + 0.28); box(1.9, 0.1, 0.32, '#b9b3a8', x, y + 0.45, front + 0.16); for (let i = -4; i <= 4; i++) box(0.04, 0.95, 0.04, '#23262b', x + i * 0.22, y + 0.97, front + 0.28); }
+      else if (feat === 'awnings') { if (rnd() < 0.8) put(B(1.9, 0.07, 0.75, 0, 0, 0, cloth).rotateX(0.5), x, y + 2.75, front + 0.3); }
+    }
+    if (feat === 'pilasters') for (let k = 0; k <= n; k++) { const x = Math.min(span / 2 - 0.15, X(k) - 1.6 + (k ? 0 : 0.15)); big(0.3, uh, 0.18, style.trim, x, gh + uh / 2, front + 0.06); big(0.46, 0.25, 0.28, style.trim, x, gh + uh - 0.1, front + 0.1); }
+    if (feat === 'fins') { const col = pick(['#a8713f', '#3a4048', '#e9e9e4', '#8f3f34']); for (let k = 0; k <= n; k++) big(0.14, uh + 0.5, 0.75, col, Math.min(span / 2 - 0.1, X(k) - 1.6 + (k ? 0 : 0.1)), gh + uh / 2 + 0.2, front + 0.35); }
+    if (feat === 'frame') { const col = pick(['#f4f4f0', '#26292e', '#c9803f']); for (const e of [-1, 1]) big(0.35, uh + 0.3, 0.7, col, e * (span / 2 - 0.18), gh + uh / 2, front + 0.3); big(span, 0.35, 0.7, col, 0, gh + uh + 0.02, front + 0.3); big(span, 0.3, 0.7, col, 0, gh + 0.1, front + 0.3); }
+    if (feat === 'boards') for (let y = gh + 0.4; y < gh + uh; y += 0.55) box(1.1, 0.14, 0.16, '#8a5a38', span / 2 - 0.7, y, front + 0.08);
+    if (feat === 'stairs' && floors > 1) { const x = n > 1 ? X(n - 1) - 0.8 : 0;                    // an iron fire escape
+      for (let fl = 0; fl < floors; fl++) { const y = gh + fl * 3.2 + 0.35; box(3.2, 0.08, 0.95, '#2b2e33', x, y, front + 0.48); box(3.2, 0.06, 0.06, '#2b2e33', x, y + 1, front + 0.92); for (let i = -3; i <= 3; i++) box(0.04, 1, 0.04, '#2b2e33', x + i * 0.52, y + 0.5, front + 0.92); if (fl) put(B(0.7, 0.07, 3.9, 0, 0, 0, '#34383f').rotateX(-0.95).rotateY(Math.PI / 2), x, y - 1.6, front + 0.5); } }
+    if (m !== 'modern' && rnd() < 0.3) for (let k = 0; k < 1 + (rnd() * 3 | 0); k++) { const x = X((rnd() * n) | 0) + 1.25, y = gh + ((rnd() * floors) | 0) * 3.2 + 0.7; box(0.6, 0.45, 0.28, '#d6d9dc', Math.min(x, span / 2 - 0.4), y, front + 0.16); }
+  }
+  // the top of a flat-roofed front: a gable, steps or a curved crest standing above the parapet
+  function crest(cx, cz, ry, w, d, top, wall, trim) {
+    const put = (g, x, y, z) => add('solid', cx, cz, place(g, cx, cz, ry, x, y, z)), box = (bw, bh, bd, col, x, y) => put(B(bw, bh, bd, 0, 0, 0, col), x, y, d / 2 - 0.55);
+    const kind = pick(['step', 'curve', 'point', 'attic']), y = top + 0.5, W0 = Math.min(w - 1, 6);
+    if (kind === 'step') for (let k = 0; k < 3; k++) { box(W0 - k * 1.7, 0.6, 0.35, wall, 0, y + 0.3 + k * 0.6); box(W0 - k * 1.7 + 0.2, 0.1, 0.45, trim, 0, y + 0.62 + k * 0.6); }
+    else if (kind === 'curve') { put(paint(new THREE.CylinderGeometry(W0 / 3, W0 / 3, 0.35, 18, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), wall), 0, y, d / 2 - 0.55); box(W0, 0.5, 0.35, wall, 0, y + 0.05); box(W0 + 0.2, 0.1, 0.45, trim, 0, y + 0.33); put(paint(new THREE.CylinderGeometry(0.4, 0.4, 0.44, 14).rotateX(Math.PI / 2), trim), 0, y + W0 / 6 + 0.2, d / 2 - 0.55); }
+    else if (kind === 'point') { for (const e of [-1, 1]) put(B(W0 / 1.8, 0.2, 0.45, 0, 0, 0, trim).rotateZ(-e * 0.5), e * W0 / 4.2, y + W0 / 7 + 0.1, d / 2 - 0.55); box(W0 * 0.62, W0 / 6, 0.3, wall, 0, y + W0 / 12); box(W0 * 0.28, W0 / 12, 0.3, wall, 0, y + W0 / 6 + W0 / 24); }
+    else { box(W0, 1.3, 0.35, wall, 0, y + 0.65); box(W0 + 0.35, 0.16, 0.55, trim, 0, y + 1.38); for (let x = -W0 / 2 + 0.8; x < W0 / 2 - 0.4; x += 1.4) put(B(0.7, 0.6, 0.05, 0, 0, 0, '#31465a'), x, y + 0.65, d / 2 - 0.36); }
+  }
+  // a mansard: a steep slate storey with dormer windows
+  function mansard(cx, cz, ry, w, d, top, trim) {
+    const put = (g, x, y, z) => add('solid', cx, cz, place(g, cx, cz, ry, x, y, z)), slate = pick(['#3d4450', '#4a4540', '#2f4a45', '#5a3c38']), h = 2.1, front = d / 2 - 0.5, back = -d / 2 + 0.25;
+    const mid = (front + back) / 2, half = (front - back) / 2;
+    for (const e of [-1, 1]) put(B(w - 0.1, 0.18, 2.3, 0, 0, 0, slate).rotateX(e * 1.2), 0, top + h / 2, mid + e * (half - 0.42));
+    put(B(w - 0.1, h, 2 * half - 1.7, 0, 0, 0, slate), 0, top + h / 2, mid); put(B(w, 0.16, 2 * half - 0.8, 0, 0, 0, trim), 0, top + h + 0.05, mid);
+    for (let x = -w / 2 + 1.7; x < w / 2 - 0.9; x += 2.6) for (const [g, y, z] of [[B(1.2, 1.35, 0.9, 0, 0, 0, trim), 0.85, front - 0.4], [B(0.8, 0.95, 0.05, 0, 0, 0, '#31465a'), 0.82, front + 0.07], [B(1.45, 0.14, 1.1, 0, 0, 0, slate), 1.6, front - 0.4]]) add('fine', cx, cz, place(g, cx, cz, ry, x, top + y, z));
+  }
   // what stands on a flat roof: a parapet round a gravel deck, then plant, tanks, panels or a terrace
   function flatRoof(cx, cz, ry, w, d, top, wall, trim) {
     const put = (g, x, y, z) => add('solid', cx, cz, place(g, cx, cz, ry, x, y, z)), box = (bw, bh, bd, col, x, y, z) => put(B(bw, bh, bd, 0, 0, 0, col), x, y, z);
     box(w - 0.3, 0.12, d - 0.3, pick(['#77746c', '#5f6266', '#8a8478', '#6d5f55']), 0, top + 0.06, 0);
     const ph = R(0.45, 1.05);
     for (const [bw, bd, x, z] of [[w, 0.25, 0, d / 2 - 0.12], [w, 0.25, 0, -d / 2 + 0.12], [0.25, d - 0.5, w / 2 - 0.12, 0], [0.25, d - 0.5, -w / 2 + 0.12, 0]]) { box(bw, ph, bd, wall, x, top + ph / 2, z); box(bw + 0.14, 0.12, bd + 0.14, trim, x, top + ph + 0.06, z); }
+    const small = (g, x, y, z) => add('fine', cx, cz, place(g, cx, cz, ry, x, y, z)), bit = (bw, bh, bd, col, x, y, z) => small(B(bw, bh, bd, 0, 0, 0, col), x, y, z);
     const spots = [[-w / 4, -d / 4], [w / 4, -d / 4], [-w / 4, d / 5], [w / 4, d / 5]];
     for (let n = 0, count = 1 + ((rnd() * 3) | 0); n < count; n++) {
       const [x, z] = spots.splice((rnd() * spots.length) | 0, 1)[0], what = (rnd() * 6) | 0;
-      if (what === 0) { for (let k = 0; k < 2; k++) { box(1.1, 0.7, 0.8, '#c3c8cd', x + k * 1.25 - 0.6, top + 0.55, z); put(CYL(0.28, 0.28, 0.06, 10, 0, 0, 0, '#3d4248'), x + k * 1.25 - 0.6, top + 0.94, z); } }
-      else if (what === 1) { box(2.2, 2.2, 2.4, wall, x, top + 1.1, z); box(2.4, 0.18, 2.6, trim, x, top + 2.28, z); box(0.8, 1.7, 0.06, '#4a4038', x, top + 0.95, z + 1.22); }
-      else if (what === 2) { for (const dx of [-0.55, 0.55]) for (const dz of [-0.55, 0.55]) box(0.1, 1, 0.1, '#4a4d52', x + dx, top + 0.5, z + dz); put(CYL(0.85, 0.85, 1.4, 12, 0, 0, 0, pick(['#d7dade', '#8a6a4a', '#b9c2c8'])), x, top + 1.7, z); put(CYL(0.05, 0.92, 0.35, 12, 0, 0, 0, '#6b6f76'), x, top + 2.57, z); }
-      else if (what === 3) { for (let k = 0; k < 2; k++) { put(B(2.6, 0.08, 1.1, 0, 0, 0, '#1f3556').rotateX(0.42), x, top + 0.55, z + k * 1.35 - 0.7); box(2.4, 0.4, 0.08, '#8a9199', x, top + 0.3, z + k * 1.35 - 1.05); } }
-      else if (what === 4) { for (const dx of [-1.1, 1.1]) for (const dz of [-0.9, 0.9]) box(0.1, 2.1, 0.1, '#7a5636', x + dx, top + 1.05, z + dz); for (let k = -4; k <= 4; k++) box(0.1, 0.09, 2.1, '#8a6642', x + k * 0.27, top + 2.14, z); box(1, 0.55, 0.4, '#8a5a3a', x, top + 0.38, z - 0.9); box(1.1, 0.35, 0.55, '#3f8a44', x, top + 0.8, z - 0.9); }
-      else { box(0.7, 0.9, 0.7, wall, x, top + 0.55, z); box(0.9, 0.14, 0.9, trim, x, top + 1.07, z); put(CYL(0.04, 0.04, 2.2, 6, 0, 0, 0, '#55595f'), x + 0.9, top + 1.2, z); box(0.8, 0.04, 0.04, '#55595f', x + 0.9, top + 2.1, z); }
+      if (what === 0) { for (let k = 0; k < 2; k++) { bit(1.1, 0.7, 0.8, '#c3c8cd', x + k * 1.25 - 0.6, top + 0.55, z); small(CYL(0.28, 0.28, 0.06, 10, 0, 0, 0, '#3d4248'), x + k * 1.25 - 0.6, top + 0.94, z); } }
+      else if (what === 1) { bit(2.2, 2.2, 2.4, wall, x, top + 1.1, z); bit(2.4, 0.18, 2.6, trim, x, top + 2.28, z); bit(0.8, 1.7, 0.06, '#4a4038', x, top + 0.95, z + 1.22); }
+      else if (what === 2) { for (const dx of [-0.55, 0.55]) for (const dz of [-0.55, 0.55]) bit(0.1, 1, 0.1, '#4a4d52', x + dx, top + 0.5, z + dz); small(CYL(0.85, 0.85, 1.4, 12, 0, 0, 0, pick(['#d7dade', '#8a6a4a', '#b9c2c8'])), x, top + 1.7, z); small(CYL(0.05, 0.92, 0.35, 12, 0, 0, 0, '#6b6f76'), x, top + 2.57, z); }
+      else if (what === 3) { for (let k = 0; k < 2; k++) { small(B(2.6, 0.08, 1.1, 0, 0, 0, '#1f3556').rotateX(0.42), x, top + 0.55, z + k * 1.35 - 0.7); bit(2.4, 0.4, 0.08, '#8a9199', x, top + 0.3, z + k * 1.35 - 1.05); } }
+      else if (what === 4) { for (const dx of [-1.1, 1.1]) for (const dz of [-0.9, 0.9]) bit(0.1, 2.1, 0.1, '#7a5636', x + dx, top + 1.05, z + dz); for (let k = -4; k <= 4; k++) bit(0.1, 0.09, 2.1, '#8a6642', x + k * 0.27, top + 2.14, z); bit(1, 0.55, 0.4, '#8a5a3a', x, top + 0.38, z - 0.9); bit(1.1, 0.35, 0.55, '#3f8a44', x, top + 0.8, z - 0.9); }
+      else { bit(0.7, 0.9, 0.7, wall, x, top + 0.55, z); bit(0.9, 0.14, 0.9, trim, x, top + 1.07, z); small(CYL(0.04, 0.04, 2.2, 6, 0, 0, 0, '#55595f'), x + 0.9, top + 1.2, z); bit(0.8, 0.04, 0.04, '#55595f', x + 0.9, top + 2.1, z); }
     }
   }
   function tileRoof(cx, cz, ry, w, d, base, roof) {
@@ -228,10 +284,18 @@ export function buildTown(c) {
   }
   function shop(cx, cz, ry, w, type, floors) {
     const d = 10, kind = SHOPS[type][4], gh = 4.2, uh = floors * 3.2, top = gh + uh, add1 = (mat, g) => add(mat, cx, cz, g);
-    const style = pick(STYLES), tint = pick(style.tints), base = style.mat === 'brick' ? '#9c5a48' : style.mat === 'modern' ? '#55595f' : tint, roofCol = pick(['#3d4350', '#8f4636', '#a8583a', '#2f4a45']);
+    const style = pick(STYLES), tint = pick(style.tints), base = BASE[style.mat] || tint, roofCol = pick(['#3d4350', '#8f4636', '#a8583a', '#2f4a45']);
     storefront(cx, cz, ry, w, type, base);
-    const old = style.mat === 'brick' || style.mat === 'shutter';
+    { const back = -d / 2 - 0.02, put = (bw, bh, bd, col, x, y, z = back) => add1('fine', place(B(bw, bh, bd, 0, 0, 0, col), cx, cz, ry, x, y, z)), dx = (rnd() < 0.5 ? -1 : 1) * w * 0.27;
+      put(1.15, 2.35, 0.06, '#e6e0d4', dx, 1.18); put(0.95, 2.2, 0.1, pick(['#4a5560', '#6b4a34', '#3f5a48', '#7a3a32']), dx, 1.12); put(1.5, 0.1, 0.6, '#5a5f66', dx, 2.55, back - 0.28);
+      for (const x of [-dx, -dx * 0.15]) { put(1.3, 1.1, 0.05, '#e6e0d4', x, 2.1); put(1.1, 0.92, 0.09, '#31465a', x, 2.1); put(0.06, 0.92, 0.12, '#e6e0d4', x, 2.1); put(1.45, 0.1, 0.16, '#b9b3a8', x, 1.52); }
+      put(0.12, 4.1, 0.12, '#6a6f76', w / 2 - 0.35, 2.05, back - 0.04); put(0.55, 0.8, 0.16, '#b9bec4', -w / 2 + 0.8, 1.3, back - 0.04);
+      for (const e of [-1, 1]) { const x = e * (w / 2 + 0.01);                // and windows in the side walls, seen at the end of a row
+        for (const z of [-2.4, 1.6]) { put(0.05, 1.35, 1.3, '#e6e0d4', x, 2.05, z); put(0.09, 1.17, 1.12, '#31465a', x, 2.05, z); put(0.12, 1.17, 0.06, '#e6e0d4', x, 2.05, z); put(0.16, 0.1, 1.45, '#b9b3a8', x, 1.34, z); }
+        put(0.08, 0.28, d - 0.2, '#6a625a', x, 0.14, 0); put(0.14, 0.16, d - 0.2, '#d6d0c4', x, 3.35, 0); } }
+    const old = style.mat === 'brick' || style.mat === 'shutter' || style.mat === 'stone';
     if (floors) {
+      dress(cx, cz, ry, w, d, gh, floors, style, tint, base);
       add1(style.mat, place(boxFaces(w - 0.1, uh, d - 0.5, [0, 1, 4, 5], 1 / 12.8, tint), cx, cz, ry, 0, gh + uh / 2, -0.25));
       add1('solid', place(B(w + 0.1, 0.22, d - 0.1, 0, 0, 0, style.trim), cx, cz, ry, 0, gh + 0.08, -0.2));                    // string course over the shop
       for (let f = 0; f < floors; f++) { const y = gh + f * 3.2;
@@ -240,8 +304,10 @@ export function buildTown(c) {
         if (rnd() < (old ? 0.16 : 0.3)) { const [x, z] = at(cx, cz, ry, R(-w / 5, w / 5), d / 2 - 0.5); I.balcony.push({ x, y: H + y + 0.1, z, ry }); } }
       for (const e of [-1, 1]) add1('solid', place(B(0.14, uh, 0.14, 0, 0, 0, old ? '#5a5148' : style.trim), cx, cz, ry, e * (w / 2 - 0.12), gh + uh / 2, d / 2 - 0.46));      // downpipes and edge trim
       if (old && floors <= 2 && rnd() < 0.55) { add1('solid', place(B(w + 0.1, 0.3, d - 0.1, 0, 0, 0, style.trim), cx, cz, ry, 0, top + 0.1, -0.2)); tileRoof(cx, cz, ry, w, d - 0.3, top, roofCol); }
+      else if (style.mat !== 'modern' && rnd() < 0.2) { add1('solid', place(B(w + 0.3, 0.3, d + 0.05, 0, 0, 0, style.trim), cx, cz, ry, 0, top - 0.05, -0.15)); mansard(cx, cz, ry, w - 0.05, d, top + 0.08, style.trim); }
       else { if (old) add1('solid', place(B(w + 0.35, 0.34, d + 0.05, 0, 0, 0, style.trim), cx, cz, ry, 0, top - 0.05, -0.15));                                  // cornice
-        flatRoof(cx, cz, ry, w - 0.05, d - 0.4, top + 0.1, style.mat === 'brick' ? '#9c5a48' : tint, style.trim); }
+        flatRoof(cx, cz, ry, w - 0.05, d - 0.4, top + 0.1, BASE[style.mat] || tint, style.trim);
+        if (style.mat !== 'modern' && rnd() < 0.45) crest(cx, cz, ry, w, d, top + 0.1, BASE[style.mat] || tint, style.trim); }
       if (rnd() < 0.4) add1('vsign', place(vQuad((rnd() * 8) | 0).rotateY(PI / 2), cx, cz, ry, w / 2 - 0.5, gh + 1.7, d / 2 + 0.35));
     } else if (rnd() < 0.6) tileRoof(cx, cz, ry, w, d, gh, roofCol);
     else flatRoof(cx, cz, ry, w, d - 0.3, gh, base, style.trim);
@@ -273,7 +339,7 @@ export function buildTown(c) {
   const GLASS = ['#8fb9d8', '#7aa6c4', '#93c9cf', '#8497ad', '#6f8aa6', '#a7c3d6'];
   function tower(cx, cz, w, d, floors, kind) {
     const tint = pick(kind === 'glass' ? GLASS : WALLS), pod = 4.6, add1 = (mat, g) => add(mat, cx, cz, g); c.solidBox(cx, cz, w / 2 + 1, d / 2 + 1);
-    const W2 = w + 1.9, D2 = d + 1.9, dep = Math.min(7, D2 / 2 - 0.3), sides = D2 - 2 * dep >= 7 && W2 - 2 * dep >= 4, STONE = '#cfcac0';
+    const W2 = w + 1.9, D2 = d + 1.9, dep = Math.min(7, D2 / 2 - 0.3), sides = D2 - 2 * dep >= 7 && W2 - 2 * dep >= 4, STONE = pick(['#cfcac0', '#b9a48c', '#8f9298', '#e6e2da', '#9c6a56', '#5f646c', '#d8c8a8']);
     add1('solid', B(sides ? W2 - 2 * dep : W2, pod, D2 - 2 * dep, cx, H + pod / 2, cz, STONE)); add1('solid', B(W2, pod - 4.2, D2, cx, H + (pod + 4.2) / 2, cz, STONE));
     for (const [ry, old, len, off] of [[0, w + 2, W2, D2 / 2], [PI, w + 2, W2, D2 / 2], [PI / 2, d + 2, sides ? D2 - 2 * dep : 0, W2 / 2], [-PI / 2, d + 2, sides ? D2 - 2 * dep : 0, W2 / 2]]) {
       const types = Array.from({ length: Math.max(1, Math.round(old / 10)) }, () => pick(ANY)), n = Math.max(1, Math.round(len / 10));
@@ -281,16 +347,33 @@ export function buildTown(c) {
       if (street) for (let i = 0; i < n; i++) bay(cx, cz, ry, -len / 2 + (i + 0.5) * len / n, off, len / n, dep, types[i % types.length], STONE);
       else {
         if (len) add1('solid', place(B(len, 4.2, 0.3, 0, 0, 0, STONE), cx, cz, ry, 0, 2.1, off - 0.2));              // a plain wall where a shop would have faced a garden
-        add1('glass', place(boxFaces(len ? len - 2 : D2 - 3, 2.6, 0.1, [4], 1 / 16, '#bcd6e8'), cx, cz, ry, 0, 2.1, off + 0.01));
+        const span = len ? len - 2 : D2 - 3, lobby = pick(['glass', 'columns', 'windows']);
+        if (lobby === 'glass') add1('glass', place(boxFaces(span, 2.6, 0.1, [4], 1 / 16, '#bcd6e8'), cx, cz, ry, 0, 2.1, off + 0.01));
+        else if (lobby === 'columns') { add1('glass', place(boxFaces(span, 3.2, 0.1, [4], 1 / 16, '#8fb0c8'), cx, cz, ry, 0, 1.8, off + 0.01)); for (let x = -span / 2; x <= span / 2 + 0.1; x += span / Math.max(2, Math.round(span / 3.5))) add1('solid', place(B(0.5, 4.2, 0.5, 0, 0, 0, '#e6e2da'), cx, cz, ry, x, 2.1, off + 0.25)); }
+        else for (let x = -span / 2 + 1; x <= span / 2 - 0.9; x += 2.6) { add1('fine', place(B(1.6, 2.1, 0.06, 0, 0, 0, '#2f4458'), cx, cz, ry, x, 2, off + 0.02)); add1('fine', place(B(1.85, 0.14, 0.2, 0, 0, 0, '#ece8df'), cx, cz, ry, x, 0.9, off + 0.08)); }
+        const mark = pick(['#2b3036', '#8f2f28', '#1f4a5c', '#d8d2c4']);                // the way in, under its own canopy
+        add1('solid', place(B(2.4, 2.9, 0.12, 0, 0, 0, '#26333f'), cx, cz, ry, 0, 1.45, off + 0.04)); add1('solid', place(B(0.1, 2.9, 0.16, 0, 0, 0, '#c9ccd2'), cx, cz, ry, 0, 1.45, off + 0.07));
+        add1('solid', place(B(4, 0.22, 1.7, 0, 0, 0, mark), cx, cz, ry, 0, 3.15, off + 0.8));
       }
     }
     add1('solid', B(w + 3, 0.5, d + 3, cx, H + pod + 0.25, cz, '#80858e'));
-    const skin = kind === 'glass' ? pick(['glass', 'glass', 'ribbon', 'ribbon']) : pick(['apt', 'brick', 'modern', 'modern', 'shutter']);
-    const hue = skin === 'brick' ? pick(['#ffffff', '#ecd8cc', '#d8c0ae']) : skin === 'ribbon' ? pick(['#e8e2d6', '#d8d4cc', '#c9b8a0', '#f2f2ee', '#b8c0c8', '#c89a84']) : skin === 'modern' ? pick(['#ffffff', '#e8e4da', '#b9c0c8', '#d8c8ac']) : tint;
-    const trim = skin === 'glass' ? '#4f5a66' : skin === 'brick' ? '#d8cfbf' : '#8a8f96', yb0 = pod + 0.5, tall = floors * 4;
+    const skin = kind === 'glass' ? pick(['glass', 'glass', 'ribbon', 'ribbon']) : pick(['apt', 'brick', 'modern', 'modern', 'shutter', 'stone']);
+    const hue = skin === 'brick' ? pick(['#ffffff', '#ecd8cc', '#d8c0ae']) : skin === 'stone' ? pick(['#e9ddc4', '#d8cfc0', '#f1e8d8', '#d9c3a4']) : skin === 'ribbon' ? pick(['#e8e2d6', '#d8d4cc', '#c9b8a0', '#f2f2ee', '#b8c0c8', '#c89a84']) : skin === 'modern' ? pick(['#ffffff', '#e8e4da', '#b9c0c8', '#d8c8ac']) : tint;
+    const trim = skin === 'glass' ? pick(['#4f5a66', '#c9d2da', '#2b3036', '#8a7a5c']) : skin === 'brick' || skin === 'stone' ? pick(['#d8cfbf', '#efe7d6', '#b8a890']) : pick(['#8a8f96', '#e4e4e0', '#4a4f56']), yb0 = pod + 0.5, tall = floors * 4;
     let yb = yb0, tw = w, td = d;
     const balconies = (bx, bz, bw, bd, y0, f) => { if (skin !== 'apt' && skin !== 'modern') return; for (let level = 0; level < f; level++) for (const s of [-1, 1]) for (let x = -bw / 2 + 2; x <= bw / 2 - 2; x += skin === 'apt' ? 4 : 8) I.balcony.push({ x: bx + x, y: H + y0 + level * 4 + 0.5, z: bz + s * bd / 2, ry: s > 0 ? 0 : PI }); };
+    const relief = pick(skin === 'glass' ? ['piers', 'bands', 'corners', 'blades', 'none'] : skin === 'ribbon' ? ['bands', 'bands', 'corners', 'blades'] : ['piers', 'bands', 'corners', 'belts', 'belts']);
+    const accent = pick(['#e4e8ec', '#2b3036', '#a8713f', '#c9b48a', '#8f4636', '#2f6470']);
+    const stand = (bx, bz, bw, bd, y0, h) => {
+      const mid = H + y0 + h / 2;
+      if (relief === 'piers') { for (let x = -bw / 2 + 4; x < bw / 2 - 1; x += skin === 'glass' ? 4 : 8) for (const e of [-1, 1]) add1('solid', B(0.34, h, 0.4, bx + x, mid, bz + e * (bd / 2 + 0.16), trim)); for (let z = -bd / 2 + 4; z < bd / 2 - 1; z += skin === 'glass' ? 4 : 8) for (const e of [-1, 1]) add1('solid', B(0.4, h, 0.34, bx + e * (bw / 2 + 0.16), mid, bz + z, trim)); }
+      else if (relief === 'bands') for (let y = 4; y < h - 1; y += 4) add1('solid', B(bw + 0.7, 0.2, bd + 0.7, bx, H + y0 + y, bz, trim));
+      else if (relief === 'belts') for (let y = 12; y < h - 3; y += 12) { add1('solid', B(bw + 0.8, 0.55, bd + 0.8, bx, H + y0 + y, bz, trim)); add1('solid', B(bw + 0.35, 0.3, bd + 0.35, bx, H + y0 + y - 0.5, bz, accent)); }
+      else if (relief === 'corners') for (const i of [-1, 1]) for (const j of [-1, 1]) add1('solid', B(1.5, h, 1.5, bx + i * (bw / 2 - 0.45), mid, bz + j * (bd / 2 - 0.45), skin === 'glass' ? trim : accent));
+      else if (relief === 'blades') { for (const e of [-1, 1]) { add1('solid', B(1.1, h + 2.5, 0.9, bx + e * bw * 0.22, mid + 1.2, bz + e * (bd / 2 + 0.35), accent)); } }
+    };
     const block = (bx, bz, bw, bd, y0, h) => {
+      stand(bx, bz, bw, bd, y0, h);
       add1(skin, boxFaces(bw, h, bd, [0, 1, 4, 5], 1 / 16, hue).translate(bx, H + y0 + h / 2, bz));
       if (skin === 'glass') for (let i = 0; i <= 1; i++) for (let j = 0; j <= 1; j++) add1('solid', B(0.5, h, 0.5, bx + (i - 0.5) * bw, H + y0 + h / 2, bz + (j - 0.5) * bd, '#c9d2da'));
       add1('solid', B(bw + 0.9, 0.8, bd + 0.9, bx, H + y0 + h + 0.4, bz, trim));
@@ -303,7 +386,8 @@ export function buildTown(c) {
       const r = Math.min(w, d) / 2, n = Math.round(2 * PI * r / 16), g = new THREE.CylinderGeometry(r, r, tall, 28, 1, true), uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, n), uv.getY(i) * tall / 16);
       add1(skin, paint(g, hue).translate(cx, H + yb + tall / 2, cz));
-      for (let f = 0; f <= floors; f += 4) add1('solid', CYL(r + 0.25, r + 0.25, 0.35, 28, cx, H + yb + f * 4, cz, trim));
+      const every = pick([1, 2, 4]); for (let f = 0; f <= floors; f += every) add1('solid', CYL(r + 0.25, r + 0.25, every === 1 ? 0.18 : 0.35, 28, cx, H + yb + f * 4, cz, trim));
+      if (rnd() < 0.5) for (let k = 0; k < 14; k++) { const a = k / 14 * 2 * PI; add1('solid', B(0.4, tall, 0.4, cx + Math.cos(a) * (r + 0.2), H + yb + tall / 2, cz + Math.sin(a) * (r + 0.2), '#e4e8ec')); }
       yb += tall; add1('solid', CYL(r + 0.4, r + 0.4, 1, 28, cx, H + yb + 0.5, cz, trim)); add1('solid', CYL(r * 0.55, r * 0.7, 3.2, 24, cx, H + yb + 2.6, cz, '#c9d2da')); yb += 4.2; tw = td = r;
     } else if (shape === 'twin') {
       const bw = snap4(w * 0.45), tallA = tall, tallB = Math.round(floors * R(0.62, 0.85)) * 4;
@@ -319,9 +403,15 @@ export function buildTown(c) {
       if (shape === 'shaft' && floors > 10) { for (const s of [-1, 1]) { add1('solid', B(w * 0.8, 3.4, 0.4, cx, H + yb + 1.7, cz + s * td * 0.4, trim)); add1('solid', B(0.4, 3.4, td * 0.8, cx + s * w * 0.4, H + yb + 1.7, cz, trim)); } }
     }
     const roofW = shape === 'twin' ? tw : shape === 'round' ? tw : tw, roofX = shape === 'twin' ? cx - w / 2 + tw / 2 : cx;
-    for (let i = 0, n = shape === 'round' ? 0 : 2 + ((rnd() * 3) | 0); i < n; i++) add1('solid', B(R(1.6, 3), R(1, 1.8), R(1.4, 2.6), roofX + R(-roofW / 2 + 2.2, roofW / 2 - 2.2), H + yb + 0.7, cz + R(-td / 2 + 2.2, td / 2 - 2.2), '#a2a8ae'));
-    if (floors >= 10 && rnd() < 0.7) { const mx = roofX + (shape === 'round' ? 0 : roofW * 0.2); add1('solid', B(0.18, 7 + floors * 0.25, 0.18, mx, H + yb + 3.5 + floors * 0.12, cz, '#bcc2c9')); add1('solid', B(0.5, 0.5, 0.5, mx, H + yb + 7 + floors * 0.25, cz, '#ff3b30')); }
-    else if (floors >= 22 && shape !== 'round') { add1('solid', CYL(Math.min(roofW, td) / 2.6, Math.min(roofW, td) / 2.6, 0.2, 20, roofX, H + yb + 0.1, cz, '#3a3f46')); add1('solid', B(0.6, 0.05, 4, roofX, H + yb + 0.23, cz, '#ffffff')); }
+    const crown = shape === 'round' || shape === 'twin' ? 'none' : pick(['none', 'none', 'frame', 'tiers', 'slope', 'tank', 'garden']);
+    if (crown === 'frame') { for (const i of [-1, 0, 1]) for (const j of [-1, 1]) add1('solid', B(0.4, 4.2, 0.4, roofX + i * (roofW / 2 - 0.4), H + yb + 2.1, cz + j * (td / 2 - 0.4), accent)); for (const j of [-1, 1]) add1('solid', B(roofW, 0.45, 0.45, roofX, H + yb + 4.3, cz + j * (td / 2 - 0.4), accent)); for (const i of [-1, 1]) add1('solid', B(0.45, 0.45, td - 0.8, roofX + i * (roofW / 2 - 0.4), H + yb + 4.3, cz, accent)); }
+    else if (crown === 'tiers') for (let k = 0; k < 3; k++) { const sc = 0.72 - k * 0.2; add1('solid', B(roofW * sc, 2.2, td * sc, roofX, H + yb + 1.1 + k * 2.2, cz, k % 2 ? trim : STONE)); add1('solid', B(roofW * sc + 0.5, 0.25, td * sc + 0.5, roofX, H + yb + 2.2 + k * 2.2, cz, accent)); }
+    else if (crown === 'slope') { const g = new THREE.CylinderGeometry(1, 1, 1, 3, 1).rotateZ(PI / 2).rotateX(PI); g.computeVertexNormals(); add1('solid', paint(g.scale(roofW * 0.86, 3.4, td * 0.5), accent).translate(roofX, H + yb + 1.7, cz)); }
+    else if (crown === 'tank') { for (const i of [-1, 1]) for (const j of [-1, 1]) add1('solid', B(0.25, 2.4, 0.25, roofX + i * 1.5, H + yb + 1.2, cz + j * 1.5, '#4a4d52')); add1('solid', CYL(2.1, 2.1, 3, 14, roofX, H + yb + 3.9, cz, '#8a6a4a')); add1('solid', CYL(0.1, 2.3, 1.1, 14, roofX, H + yb + 5.95, cz, '#5a4438')); }
+    else if (crown === 'garden') { add1('solid', B(roofW - 1.4, 0.35, td - 1.4, roofX, H + yb + 0.18, cz, '#4f8a3e')); for (let k = 0; k < 9; k++) add1('solid', paint(new THREE.IcosahedronGeometry(R(0.6, 1.2), 0), pick(['#3f7a3a', '#5a9a44', '#6aa84a'])).translate(roofX + R(-roofW / 2 + 1.8, roofW / 2 - 1.8), H + yb + 0.9, cz + R(-td / 2 + 1.8, td / 2 - 1.8))); }
+    for (let i = 0, n = shape === 'round' || crown !== 'none' ? 0 : 2 + ((rnd() * 3) | 0); i < n; i++) add1('solid', B(R(1.6, 3), R(1, 1.8), R(1.4, 2.6), roofX + R(-roofW / 2 + 2.2, roofW / 2 - 2.2), H + yb + 0.7, cz + R(-td / 2 + 2.2, td / 2 - 2.2), '#a2a8ae'));
+    if (floors >= 10 && crown === 'none' && rnd() < 0.7) { const mx = roofX + (shape === 'round' ? 0 : roofW * 0.2); add1('solid', B(0.18, 7 + floors * 0.25, 0.18, mx, H + yb + 3.5 + floors * 0.12, cz, '#bcc2c9')); add1('solid', B(0.5, 0.5, 0.5, mx, H + yb + 7 + floors * 0.25, cz, '#ff3b30')); }
+    else if (floors >= 22 && shape !== 'round' && crown === 'none') { add1('solid', CYL(Math.min(roofW, td) / 2.6, Math.min(roofW, td) / 2.6, 0.2, 20, roofX, H + yb + 0.1, cz, '#3a3f46')); add1('solid', B(0.6, 0.05, 4, roofX, H + yb + 0.23, cz, '#ffffff')); }
     lots.push({ cx, cz, w, d, h: yb, y: H });
   }
   // fill a rectangle with towers on a loose grid
@@ -777,28 +867,45 @@ export function buildTown(c) {
   for (const [x, z] of [[170, -380], [-180, -400], [440, 700], [-2200, 330], [-900, -150]]) { const p = findLot(x, z, 70, 70); if (!p) continue; park(p[0] - 35, p[1] - 35, p[0] + 35, p[1] + 35); const way = access(p[0], p[1], 70, 70, 90); if (way) driveway(way.from, way.to, 3); }
 
   // ---------------------------------------------------------------- homes
-  const homes = [houseGeo('#e6ddc9', '#8a4b3a', 8, 7, 3.2, true), houseGeo('#a8684c', '#454a52', 8, 7, 5.6), houseGeo('#b9c1c4', '#4a4743', 8, 7, 3.2, true), houseGeo('#8a5a3a', '#e8edf2', 8, 7, 3.6), houseGeo('#d3a273', '#9a5f3e', 8, 7, 3.4),
-    houseGeo('#e9e7e1', '#3f454e', 8, 7, 5.6, true), houseGeo('#c9b08c', '#6e3f33', 8, 7, 5.4), houseGeo('#d9cbb0', '#55606a', 8, 7, 3.2)];
-  const HAS_GARAGE = [true, false, true, false, false, true, false, false], TOWN_HOMES = [0, 1, 2, 5, 6, 7];
+  const MODELS = houseModels(), homes = MODELS.map(m => m.geo), SETS = {};
+  MODELS.forEach((m, i) => (SETS[m.set] ||= []).push(i));
+  const LOT = 12.2, lastHomes = [];                      // every house lot is this wide, so neighbours' fences meet
   // a strip of ground laid on the slope (driveways, front paths, lawns)
   const drape = (mat, cx, cz, ry, lx, lz, w, d, col) => { const g = paint(new THREE.PlaneGeometry(w, d, 1, 3).rotateX(-PI / 2).translate(lx, 0, lz).rotateY(ry).translate(cx, 0, cz), col), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, W.terrainH(p.getX(i), p.getZ(i)) + 0.07); add(mat, cx, cz, g); };
   const homeAt = homes.map(() => []), villas = [villaGeo('#f6f1e6', '#8f4636'), villaGeo('#e9d9bd', '#3b4654'), villaGeo('#dfe6ea', '#2f3338')], villaAt = villas.map(() => []);
   const plots = [], driveCars = [];
+  const HOUSE_TINTS = [0xffffff, 0xffffff, 0xf1ece2, 0xe8eef3, 0xfff0e2, 0xe9efe2, 0xf3e8e6];
+  // the strip in front of a lot, as deep as the street leaves room for
+  function frontStrip(mx, mz, ry, w, from, to) {
+    for (const zf of [to, to - 1.2, from + 1.4]) {
+      const [x, z] = at(mx, mz, ry, 0, (from + zf) / 2), a = rect(x, z, w - 0.3, zf - from, ry);
+      if (vacant(a) && footprint(x, z, w - 0.3, zf - from, ry, (px, pz) => W.anyRoadDist(px, pz, 14) >= 8.4)) { reserve(x, z, w - 0.3, zf - from, ry); return zf; }
+    }
+    return from;
+  }
   function home(cx, cz, ry, kind) {
-    const k = kind === 'ski' ? 3 : kind === 'desert' ? 4 : kind === 'resort' ? (rnd() < 0.5 ? 0 : 2) : pick(TOWN_HOMES), garage = HAS_GARAGE[k];
-    const [mx, mz] = at(cx, cz, ry, garage ? 1.6 : 0, 0);                   // the middle of the plot; the garage hangs off one side of the house
-    if (!claim(mx, mz, garage ? 12 : 9.6, 9.2, ry, 2.2)) return false;
-    homeAt[k].push({ x: cx, y: H - 0.2, z: cz, ry }); solidRect(cx, cz, 8, 7, ry);
-    plots.push({ mx, mz, ry, w: garage ? 12 : 9.6, depth: 9.2, kind: W.districtAt(cx, cz, 1.12)?.kind || 'village' });
+    const set = SETS[kind === 'ski' || kind === 'desert' || kind === 'resort' ? kind : 'town'];
+    let k = pick(set); for (let n = 0; n < 6 && lastHomes.includes(k); n++) k = pick(set);        // never the same house as next door
+    const garage = MODELS[k].garage, off = garage ? 1.65 : 0, [mx, mz] = at(cx, cz, ry, off, 0);     // the middle of the lot
+    let rear = 0;
+    for (const back of [-8.5, -4.6]) { const [x, z] = at(mx, mz, ry, 0, (back + 4.6) / 2); if (claim(x, z, LOT, 4.6 - back, ry, 2.8, 8.8)) { rear = back; break; } }
+    if (!rear) return false;
+    lastHomes.push(k); if (lastHomes.length > 3) lastHomes.shift();
+    const y = H, front = frontStrip(mx, mz, ry, LOT, 4.6, 7.6); H = y;
+    homeAt[k].push({ x: cx, y: H - 0.2, z: cz, ry, c: pick(HOUSE_TINTS) }); solidRect(cx, cz, 8, 7, ry);
+    const door = MODELS[k].door;
+    plots.push({ mx, mz, ry, w: LOT, rear, front, side: 4.6, house: -3.5, door: door - off, drive: garage ? 5.65 - off : null, kind: W.districtAt(cx, cz, 1.12)?.kind || 'village' });
     if (garage) { const [gx, gz] = at(cx, cz, ry, 5.65, -0.3); solidRect(gx, gz, 3.3, 5.8, ry); drape('lot', cx, cz, ry, 5.65, 5.4, 2.9, 5.8, '#c9cbcf'); }
-    drape('pave', cx, cz, ry, 0, 6, 1.3, 4.6, '#e4ded2');
-    { const [sx, sz] = at(cx, cz, ry, 0, 3.55); I.stoop.push({ x: sx, y: H - 0.1, z: sz, ry }); const [mx2, mz2] = at(cx, cz, ry, -1.4, 7.6); I.mailbox.push({ x: mx2, y: W.terrainH(mx2, mz2), z: mz2, ry }); }
+    drape('pave', cx, cz, ry, door, 5.95, 1.3, 4.7, '#e4ded2');
+    { const [x, z] = at(cx, cz, ry, door - 1.4, 7.9); I.mailbox.push({ x, y: W.terrainH(x, z), z, ry }); }
     if (garage && rnd() < 0.65) { const [px, pz] = at(cx, cz, ry, 5.65, 5.6); driveCars.push({ x: px, y: W.terrainH(px, pz) + 0.09, z: pz, yaw: ry + (rnd() < 0.75 ? PI : 0) }); }
-    if (kind !== 'desert' && kind !== 'ski') for (const s of rnd() < 0.6 ? [-1, 1] : []) { const [hx, hz] = at(cx, cz, ry, s < 0 ? -4.9 : garage ? 7.7 : 4.9, 3); add('solid', hx, hz, place(B(0.1, 0.12, 6.2, 0, 0.55, 0, '#e4e1d8'), hx, hz, ry, 0, 0.25, 0)); for (let z = -3; z <= 3; z += 1) add('solid', hx, hz, place(B(0.12, 0.85, 0.12, 0, 0.2, z, '#e4e1d8'), hx, hz, ry, 0, 0.1, 0)); }
-    if (rnd() < 0.5) { const [x, z] = at(cx, cz, ry, rnd() < 0.5 ? -6.5 : garage ? 9.5 : 6.5, 1); if (!taken(x, z) && W.anyRoadDist(x, z, 10) > 8.5) (kind === 'resort' ? I.palm : kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.2, z, ry: R(0, 6), sx: R(0.45, 0.7) }); }
     return true;
   }
-  function villa(cx, cz, ry) { if (!claim(cx, cz, 18, 16, ry, 2.4)) return false; const k = (rnd() * 3) | 0; villaAt[k].push({ x: cx, y: H + 0.1, z: cz, ry }); solidRect(cx, cz, 11, 11, ry); plots.push({ mx: cx, mz: cz, ry, w: 18, depth: 16, kind: 'villas' }); return true; }
+  function villa(cx, cz, ry) {
+    if (!claim(cx, cz, 18, 16, ry, 2.4)) return false; const k = (rnd() * 3) | 0; villaAt[k].push({ x: cx, y: H + 0.1, z: cz, ry }); solidRect(cx, cz, 11, 11, ry);
+    const y = H, front = frontStrip(cx, cz, ry, 18, 8, 9.6); H = y;
+    plots.push({ mx: cx, mz: cz, ry, w: 18, rear: -8, front, side: 8, house: -8, door: 0.5, drive: 5.7, villa: true, kind: 'villas' }); return true;
+  }
   function tallOne(cx, cz, w, floors, kind) { if (!claim(cx, cz, w + 4, w + 4, 0, 2.6, 10)) return false; tower(cx, cz, w, w, floors, kind); return true; }
   const NEON = ['LUCKY STAR', 'GOLDEN SANDS', 'MIRAGE', 'ROYAL FLUSH', 'NEON PALMS', 'JACKPOT', 'DIAMOND', 'OASIS CLUB', 'STARLIGHT', 'CASINO ROYAL'];
   let neon = 0;
@@ -842,13 +949,13 @@ export function buildTown(c) {
     if (kind === 'food') return shopLot([...FOOD, ...CAFES, 15], 0, 1);
     if (kind === 'shopping') return shopLot(ANY, 0, 3);
     if (kind === 'casino') { if (rnd() < 0.55) { const w = snap4(R(20, 30)), [x, z] = spot2(15 + w * 0.7); return casino(x, z, w, Math.round(R(8, 22))) ? w + 8 : 0; } return shopLot([...FOOD, 13, 15], 0, 1); }
-    if (kind === 'town' || kind === 'village') { if (rnd() < 0.25) return shopLot([5, 3, 4, 2, 10, 6], 0, 1); const [x, z] = spot2(17); return home(x, z, ry, kind) ? 14 : 0; }
-    if (kind === 'resort') { if (rnd() < 0.3) return shopLot([...CAFES, ...FOOD, 8, 10], 0, 1); const [x, z] = spot2(17); return home(x, z, ry, kind) ? 13 : 0; }
-    if (kind === 'villas') { const [x, z] = spot2(21); return villa(x, z, ry) ? 22 : 0; }
+    if (kind === 'town' || kind === 'village') { if (rnd() < 0.25) return shopLot([5, 3, 4, 2, 10, 6], 0, 1); const [x, z] = spot2(17); return home(x, z, ry, kind) ? LOT + 0.05 : 0; }
+    if (kind === 'resort') { if (rnd() < 0.3) return shopLot([...CAFES, ...FOOD, 8, 10], 0, 1); const [x, z] = spot2(17); return home(x, z, ry, kind) ? LOT + 0.05 : 0; }
+    if (kind === 'villas') { const [x, z] = spot2(21); return villa(x, z, ry) ? 18.1 : 0; }
     if (kind === 'port') { const [x, z] = spot2(23); return (rnd() < 0.6 ? warehouse(x, z, ry) : containers(x, z)) ? 34 : 0; }
     if (kind === 'campus') { const [x, z] = spot2(22); if (rnd() < 0.5) return tallOne(x, z, 20, Math.round(R(3, 5)), 'apt') ? 30 : 0; return shopLot(CAFES, 1, 2); }
     if (kind === 'airfield') return 0;
-    const [x, z] = spot2(17); return home(x, z, ry, kind) ? 13.5 : 0;                // suburb, ski, desert
+    const [x, z] = spot2(17); return home(x, z, ry, kind) ? LOT + 0.05 : 0;       // suburb, ski, desert
   }
   for (const road of streets) for (const side of [-1, 1]) {
     let next = 0, along = 0;
@@ -857,14 +964,14 @@ export function buildTown(c) {
       for (; next < along + len; ) {
         const f = (next - along) / len, p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f };
         const d = W.districtAt(p.x, p.z, 1.12); if (!d) { next += 8; continue; }
-        const outer = d.box && W.spread(d, p.x, p.z) > 0.78;
-        next += outer ? (frontage('suburb', p, side) || 2.5) + R(6, 26) : frontage(d.kind, p, side) || 2.5;
+        const outer = d.box && W.spread(d, p.x, p.z) > 0.78;                  // the rim of the big town is houses, lot beside lot
+        next += frontage(outer ? 'suburb' : d.kind, p, side) || 1.5;
       }
       along += len;
     }
   }
-  const yards = buildYards({ add, claim, taken, paint, merge, instances, stdV, solidAdd: c.solidAdd, trees: { broad: I.tree, pine: I.pine, palm: I.palm }, cars: I.car });
-  for (const p of plots) yards.backYard(p);
+  const yards = buildYards({ add, claim, taken, paint, merge, canvasTex, instances, stdV, solidAdd: c.solidAdd, trees: { broad: I.tree, pine: I.pine, palm: I.palm }, cars: I.car });
+  for (const p of plots) yards.lot(p);
   // the middle of the blocks: nothing there faces a street, so it is yards, gardens and car parks (towers and port sheds may stand there)
   const BACK = { downtown: 34, business: 46, casino: 44, port: 34, campus: 40, shopping: 17, food: 17, oldtown: 16, villas: 18, resort: 13, ski: 12, village: 14, town: 13, suburb: 12, desert: 15 };
   for (const d of W.DISTRICTS) {
@@ -886,7 +993,7 @@ export function buildTown(c) {
     }
   }
   const builtHomes = homeAt.map(a => a.length);
-  homes.forEach((g, i) => instances(g, stdV, homeAt[i].slice(), { receive: true })); villas.forEach((g, i) => instances(g, stdV, villaAt[i], { receive: true }));
+  homes.forEach((g, i) => instances(g, stdV, homeAt[i].slice(), { receive: true, cell: 520 })); villas.forEach((g, i) => instances(g, stdV, villaAt[i], { receive: true }));
 
   // ---------------------------------------------------------------- street furniture inside the districts
   const wires = [], stripes = [], lights = [];
@@ -963,7 +1070,7 @@ export function buildTown(c) {
       const mix = fringe ? FRINGE : MIX[W.zoneAt(p.x, p.z)] || MIX.valley; side = -side;
       const name = pick(mix), off = name === 'billboard' ? 12 : name === 'floodlight' ? 11 : 22, x = p.x - p.tz * side * off, z = p.z + p.tx * side * off;
       const ry = name === 'billboard' ? Math.atan2(-p.tx, -p.tz) - side * 0.35 : Math.atan2(p.tz * side, -p.tx * side);
-      if (ROADSIDE[name](x, z, ry)) { next = along + (fringe ? R(4, 18) : R(45, 75)); if (!['billboard', 'floodlight', 'mesa', 'bales'].includes(name)) driveway([p.x - p.tz * side * 5, p.z + p.tx * side * 5], [p.x - p.tz * side * (off - 4), p.z + p.tx * side * (off - 4)], 3.6); }
+      if (ROADSIDE[name](x, z, ry)) { next = along + (fringe ? (name === 'house' ? 4 : R(4, 12)) : R(45, 75)); if (!['billboard', 'floodlight', 'mesa', 'bales'].includes(name)) driveway([p.x - p.tz * side * 5, p.z + p.tx * side * 5], [p.x - p.tz * side * (off - 4), p.z + p.tx * side * (off - 4)], 3.6); }
     }
   }
   W.SIDE_ROADS.forEach((road, i) => {                    // tyre walls round the race track
@@ -987,10 +1094,10 @@ export function buildTown(c) {
     yards.finish(); }
 
   // homes added along the open road
-  homes.forEach((g, i) => instances(g, stdV, homeAt[i].splice(builtHomes[i]), { receive: true }));
+  homes.forEach((g, i) => instances(g, stdV, homeAt[i].splice(builtHomes[i]), { receive: true, cell: 520 }));
 
   // ---------------------------------------------------------------- build the merged meshes and the instances
-  for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); list.length = 0; m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); }
+  for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); list.length = 0; m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); if (name === 'fine') lod.add(m, 'trim', false); }
 
   const G = list => merge(list);
   for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'near' }); instances(k.glass, mats.shopGlass, k.at, { cast: false, lod: 'near' }); }
@@ -1029,7 +1136,6 @@ export function buildTown(c) {
   small(G([B(1.6, 0.55, 0.7, 0, 0.28, 0, '#8d8577'), paint(new THREE.IcosahedronGeometry(0.4, 0).translate(-0.42, 0.72, 0), '#3f8a44'), paint(new THREE.IcosahedronGeometry(0.45, 0).translate(0.3, 0.75, 0), '#4f9a3e'), paint(new THREE.IcosahedronGeometry(0.14, 0).translate(0.05, 1.05, 0.2), '#e85d8a')]), I.planter);
   small(G([B(0.5, 0.95, 0.5, 0, 0.48, 0, '#4a6741'), B(0.55, 0.08, 0.55, 0, 0.99, 0, '#2f3f2a')]), I.bin);
   small(G([B(0.12, 0.02, 5, 0, 0, 0, '#e8e8e2')]), I.bay, false, 'small');
-  small(G([B(2, 0.2, 1.25, 0, 0.1, 0.62, '#bdb6a8'), B(1.8, 0.2, 0.85, 0, 0.3, 0.43, '#c9c2b4'), B(1.6, 0.2, 0.45, 0, 0.5, 0.22, '#d6cfc1'), B(2.2, 0.12, 1.1, 0, 2.95, 0.5, '#5a4a40'), B(0.1, 2.4, 0.1, -0.95, 1.55, 0.95, '#f1ece0'), B(0.1, 2.4, 0.1, 0.95, 1.55, 0.95, '#f1ece0'), B(0.05, 0.05, 1.2, -0.9, 1.15, 0.6, '#3c4048'), B(0.05, 0.05, 1.2, 0.9, 1.15, 0.6, '#3c4048'), B(0.05, 0.75, 0.05, -0.9, 0.75, 1.18, '#3c4048'), B(0.05, 0.75, 0.05, 0.9, 0.75, 1.18, '#3c4048')]), I.stoop, true, 'mid');
   small(G([B(0.09, 1, 0.09, 0, 0.5, 0, '#6b5138'), B(0.24, 0.24, 0.42, 0, 1.1, 0, '#2f4f7a'), B(0.03, 0.2, 0.12, 0.14, 1.2, 0.05, '#d6322c')]), I.mailbox, false);
   instances(paint(new THREE.BoxGeometry(3.2, 0.03, 0.7), '#f4f4f0'), mats.flat, stripes, { cast: false, receive: true });
   instances(G([CYL(0.1, 0.12, 6, 6, 0, 3, 0, '#4a4f57'), B(0.45, 1.3, 0.4, 0, 5.6, 0, '#22252a'), paint(new THREE.SphereGeometry(0.15, 6, 4).translate(0, 6, 0.22), '#ff3030'), paint(new THREE.SphereGeometry(0.15, 6, 4).translate(0, 5.6, 0.22), '#ffc830'), paint(new THREE.SphereGeometry(0.15, 6, 4).translate(0, 5.2, 0.22), '#38e060')]), stdV, lights);

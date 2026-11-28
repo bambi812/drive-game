@@ -4,14 +4,13 @@ import * as THREE from 'three';
 import * as W from './world.js';
 
 const PI = Math.PI;
-const HOMES = new Set(['suburb', 'town', 'village', 'villas', 'resort', 'ski', 'desert']);
 const URBAN = new Set(['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown', 'campus']);
 
-export function buildYards({ add, claim, taken, paint, merge, instances, stdV, solidAdd, trees, cars }) {
+export function buildYards({ add, claim, taken, paint, merge, canvasTex, instances, stdV, solidAdd, trees, cars }) {
   let seed = 4711; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const R = (a, b) => a + rnd() * (b - a), pick = a => a[(rnd() * a.length) | 0];
   const at = (cx, cz, ry, lx, lz) => [cx + lx * Math.cos(ry) + lz * Math.sin(ry), cz - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  const L = { fence: [], hedge: [], shed: [], pool: [], deck: [], bed: [], tramp: [], swing: [], line: [], table: [], umbrella: [], bench: [], slide: [], sand: [], hoop: [], net: [], goal: [], bush: [], bin: [] };
+  const L = { fence: [], hedge: [], shed: [], pool: [], deck: [], bed: [], tramp: [], swing: [], line: [], table: [], umbrella: [], bench: [], bush: [], bin: [], picket: [], rail: [], wall: [], pier: [], bloom: [], bike: [], lamp: [] };
   const put = (list, x, z, ry = 0, o) => { const e = { x, y: W.terrainH(x, z), z, ry, ...o }; list.push(e); return e; };
 
   // a turned rectangle of ground cover that follows the land
@@ -40,14 +39,14 @@ export function buildYards({ add, claim, taken, paint, merge, instances, stdV, s
     const list = hedge ? L.hedge : L.fence, c = hedge ? pick([0x3f7a3a, 0x4d8a42, 0x356b34]) : col;
     run(list, cx, cz, ry, -hw + 0.1, hd, -hw + 0.1, -hd + 0.1, c); run(list, cx, cz, ry, hw - 0.1, hd, hw - 0.1, -hd + 0.1, c); run(list, cx, cz, ry, -hw + 0.1, -hd + 0.1, hw - 0.1, -hd + 0.1, c);
     const spot = (lx, lz) => at(cx, cz, ry, lx, lz);
-    if (d >= 7) {                                                            // patio by the house
+    if (d >= 6.5) {                                                          // patio by the house
       const px = R(-hw + 2.4, hw - 2.4), pw = Math.min(4.4, w - 1), [x, z] = spot(px, hd - 1.7);
       ground('pave', cx, cz, ry, px, hd - 1.7, pw, 3, pick(['#d9cbb0', '#c9c4bb', '#b98f6a']), 0.09);
       put(L.table, x, z, ry); if (rnd() < 0.5) put(L.umbrella, x, z, 0, { c: pick([0xd6322c, 0x2160c4, 0xf2c230, 0x2f9e44, 0xf4f4f4]) });
     }
     // the rest of the yard: rows of small places, each with something in it
-    const room = d - 3.6; if (room < 2.5) { const [x, z] = spot(R(-hw + 1.5, hw - 1.5), -hd + 1.4); put(L.bush, x, z, R(0, 6), { sx: R(0.8, 1.3) }); return; }
-    const cols = w > 8.5 ? 2 : 1, rows = Math.max(1, Math.round(room / 4.6)), pw = (w - 1) / cols, rd = room / rows;
+    const room = d - 3.6; if (room < 2.5 || d < 6.5) { const [x, z] = spot(R(-hw + 1.5, hw - 1.5), -hd + 1.2); put(L.bush, x, z, R(0, 6), { sx: R(0.8, 1.3) }); if (d >= 3) { const [bx, bz] = spot(R(-hw + 2, hw - 2), R(-hd + 1.2, hd - 1)); put(rnd() < 0.5 ? L.bench : L.table, bx, bz, ry); } return; }
+    const cols = w > 8.5 ? 2 : 1, rows = Math.max(1, Math.min(4, Math.round(room / 5.2))), pw = (w - 1) / cols, rd = room / rows;
     const wet = kind === 'resort' || kind === 'villas' ? 0.6 : kind === 'suburb' || kind === 'town' || kind === 'desert' ? 0.18 : 0;
     let pool = rd >= 4.2 && pw >= 3.8 && rnd() < wet ? (rnd() * rows * cols) | 0 : -1;
     // a path from the patio to the back, and shrubs along one side
@@ -71,38 +70,6 @@ export function buildYards({ add, claim, taken, paint, merge, instances, stdV, s
     }
   }
 
-  // ---- shared places in the middle of a block
-  const line = (cx, cz, ry, lx, lz, w, d) => ground('flat', cx, cz, ry, lx, lz, w, d, '#f4f4ee', 0.12);
-  function court(cx, cz, ry, w, d, type) {
-    const cw = Math.min(26, w - 3), cd = Math.min(15, d - 3);
-    ground('flat', cx, cz, ry, 0, 0, cw + 2, cd + 2, type === 'tennis' ? '#3f7f58' : '#7d838c', 0.07);
-    ground('flat', cx, cz, ry, 0, 0, cw, cd, type === 'tennis' ? '#b8603f' : type === 'ball' ? '#c7744a' : '#5b9a4a', 0.095);
-    for (const s of [-1, 1]) { line(cx, cz, ry, 0, s * (cd / 2 - 0.2), cw - 0.4, 0.14); line(cx, cz, ry, s * (cw / 2 - 0.2), 0, 0.14, cd - 0.4); }
-    line(cx, cz, ry, 0, 0, 0.14, cd - 0.4);
-    for (const s of [-1, 1]) { const [x, z] = at(cx, cz, ry, s * (cw / 2 - 0.6), 0); if (type === 'ball') put(L.hoop, x, z, ry - s * PI / 2); else if (type === 'foot') put(L.goal, x, z, ry - s * PI / 2); if (type !== 'tennis') solidAdd(x, z, 0.25); }
-    if (type === 'tennis') { const [x, z] = at(cx, cz, ry, 0, 0); put(L.net, x, z, ry + PI / 2, { sx: cd / 10, sy: 1, sz: 1 }); }
-    run(L.fence, cx, cz, ry, -w / 2 + 0.2, -d / 2 + 0.2, w / 2 - 0.2, -d / 2 + 0.2, 0x5f6b74);
-    for (const s of [-1, 1]) { const [x, z] = at(cx, cz, ry, s * 4, d / 2 - 0.7); put(L.bench, x, z, ry + PI); }
-  }
-  function playground(cx, cz, ry, w, d, kind) {
-    ground(surface(kind), cx, cz, ry, 0, 0, w - 0.4, d - 0.4, grass(kind));
-    ground('flat', cx, cz, ry, 0, 0, w * 0.7, d * 0.7, pick(['#d9a15c', '#c96a54', '#5c9bb8']), 0.09);
-    const spot = (fx, fz) => at(cx, cz, ry, fx * w, fz * d);
-    put(L.swing, ...spot(-0.2, -0.17), ry); put(L.slide, ...spot(0.18, -0.1), ry); put(L.sand, ...spot(-0.15, 0.18), ry); put(L.tramp, ...spot(0.2, 0.2), ry);
-    for (const s of [-1, 1]) { put(L.bench, ...at(cx, cz, ry, s * (w / 2 - 0.9), 0), ry - s * PI / 2); tree(...at(cx, cz, ry, s * (w / 2 - 1.6), d / 2 - 1.6), kind, R(0.4, 0.6)); tree(...at(cx, cz, ry, s * (w / 2 - 1.6), -d / 2 + 1.6), kind, R(0.4, 0.6)); }
-  }
-  function allotments(cx, cz, ry, w, d) {
-    ground('flat', cx, cz, ry, 0, 0, w - 0.4, d - 0.4, '#a98a63', 0.07);
-    for (let x = -w / 2 + 2.4; x <= w / 2 - 2.2; x += 3.8) for (let z = -d / 2 + 1.6; z <= d / 2 - 1.4; z += 1.9) { if (rnd() < 0.12) continue; put(L.bed, ...at(cx, cz, ry, x, z), ry, { sx: 1.1, sy: 1, sz: 1 }); }
-    for (const s of [-1, 1]) run(L.fence, cx, cz, ry, -w / 2 + 0.2, s * (d / 2 - 0.2), w / 2 - 0.2, s * (d / 2 - 0.2), 0x9b6b43);
-    put(L.shed, ...at(cx, cz, ry, w / 2 - 1.6, 0), ry - PI / 2, { c: 0xc98a62 });
-  }
-  function green(cx, cz, ry, w, d, kind) {                                  // a shared lawn or orchard with a path across it
-    ground(surface(kind), cx, cz, ry, 0, 0, w - 0.4, d - 0.4, grass(kind));
-    ground('pave', cx, cz, ry, 0, 0, 1.8, d - 0.4, '#e0d6c2', 0.09);
-    for (let x = -w / 2 + 2.5; x <= w / 2 - 2; x += 5) for (let z = -d / 2 + 2.5; z <= d / 2 - 2; z += 5) { if (Math.abs(x) < 2.2 || rnd() < 0.3) continue; tree(...at(cx, cz, ry, x + R(-0.7, 0.7), z + R(-0.7, 0.7)), kind, R(0.34, 0.6)); }
-    put(L.bench, ...at(cx, cz, ry, 1.5, R(-d / 4, d / 4)), ry - PI / 2);
-  }
   // behind shops and towers, no two alike: parking, a service yard, a cafe terrace or a planted corner
   function courtyard(cx, cz, ry, w, d, kind) {
     const spot = (lx, lz) => at(cx, cz, ry, lx, lz), side = () => (rnd() < 0.5 ? -1 : 1);
@@ -126,31 +93,63 @@ export function buildYards({ add, claim, taken, paint, merge, instances, stdV, s
     }
   }
 
-  // behind a house whose lot is centred on (mx, mz) with this depth
-  function backYard({ mx, mz, ry, w, depth, kind }) {
-    for (const d of [22, 17, 13, 9, 6]) {
-      const [x, z] = at(mx, mz, ry, 0, -depth / 2 - d / 2 - 0.03);
-      if (claim(x, z, w - 0.05, d, ry, 5, 8.8)) { garden(x, z, ry, w, d, kind); return true; }
+  // a whole house lot: lawn beside the house, a front garden behind its own fence, and the back garden as far as there is room
+  const STYLES = ['picket', 'picket', 'hedge', 'wall', 'rail', 'wood', 'picket'];
+  function lot({ mx, mz, ry, w, rear, front, side, house, door, drive, villa, kind }) {
+    const hw = w / 2, spot = (lx, lz) => at(mx, mz, ry, lx, lz), cold = kind === 'ski', dry = kind === 'desert';
+    const lawn = grass(kind), mat = surface(kind);
+    const patch = (x0, x1, z0, z1) => { if (x1 - x0 > 0.3 && z1 - z0 > 0.3) ground(mat, mx, mz, ry, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, lawn); };
+    const gates = [[door - 0.8, door + 0.8]]; if (drive !== null) gates.push([drive - 1.55, drive + 1.55]);
+    gates.sort((a, b) => a[0] - b[0]);
+    const pieces = []; let from = -hw; for (const [a, b] of gates) { if (a > from) pieces.push([from, a]); from = Math.max(from, b); } if (from < hw) pieces.push([from, hw]);
+    if (!villa) {
+      for (const [a, b] of pieces) patch(a, b, side - 1.2, front);                          // the front lawn, round the path and drive
+      patch(-hw, -4.05, house, side - 1.2);                                                  // the strips beside the house
+      patch(4.05, drive === null ? hw : 4.1, house, side - 1.2);
+      if (drive !== null) patch(drive + 1.55, hw, house, side - 1.2);
     }
-    return false;
+    // the front boundary and the two sides
+    const style = villa ? pick(['wall', 'rail', 'hedge']) : dry ? 'wall' : cold ? 'wood' : pick(STYLES);
+    const list = style === 'hedge' ? L.hedge : style === 'wall' ? L.wall : style === 'rail' ? L.rail : style === 'wood' ? L.fence : L.picket;
+    const col = style === 'hedge' ? pick([0x3f7a3a, 0x4d8a42, 0x356b34]) : style === 'wall' ? pick(dry ? [0xd9a878, 0xc98f62] : [0xe8e2d4, 0xb9a692, 0xa9644e, 0xcfcac0]) : style === 'rail' ? pick([0x2b2f35, 0x3c4a40, 0x5a3c30]) : style === 'wood' ? pick([0x9b6b43, 0x7a5236, 0xb48a60]) : pick([0xffffff, 0xf4f1e8, 0xd8cdb4, 0xbfd0d8]);
+    if (front - side > 0.6 || villa) {
+      for (const [a, b] of pieces) { if (b - a < 0.4) continue; run(list, mx, mz, ry, a + 0.05, front - 0.12, b - 0.05, front - 0.12, col); }
+      for (const [a, b] of gates) for (const px of [a, b]) if (Math.abs(px) < hw - 0.1) put(L.pier, ...spot(px, front - 0.12), ry, { c: style === 'hedge' ? 0xd9d2c0 : col });
+    }
+    for (const s of [-1, 1]) run(list === L.wall ? L.wall : list, mx, mz, ry, s * (hw - 0.07), house, s * (hw - 0.07), front - 0.12, col);
+    // planting and the little things in front
+    if (!villa && !dry && !cold) {
+      const colour = pick([0xff5a6e, 0xffd23f, 0xff8fc2, 0xffffff, 0xb58cff, 0xff8a3a]);
+      for (let lx = -3.6; lx <= 3.6; lx += 0.75) if (Math.abs(lx - (door - (drive === null ? 0 : 0))) > 1.5 && rnd() < 0.7) put(L.bloom, ...spot(lx - (drive === null ? 0 : 1.65), 4), R(0, 6), { sx: R(0.7, 1.2), c: colour });
+    }
+    if (!villa && front - side > 1.6) {
+      const free = pieces.filter(([a, b]) => b - a > 2); if (free.length) {
+        const [a, b] = pick(free), lx = R(a + 0.8, b - 0.8), what = pick(['tree', 'tree', 'bush', 'bush', 'bench', 'bike', 'lamp', 'none']);
+        if (what === 'tree') tree(...spot(lx, side + 0.8), kind, R(0.28, 0.42));
+        else if (what === 'bush') for (let k = 0; k < 3; k++) put(L.bush, ...spot(R(a + 0.6, b - 0.6), R(side + 0.3, front - 0.9)), R(0, 6), { sx: R(0.5, 0.9) });
+        else if (what === 'bench') put(L.bench, ...spot(lx, side + 0.4), ry);
+        else if (what === 'bike') put(L.bike, ...spot(lx, side + 0.2), ry + R(-0.2, 0.2), { c: pick([0xd6322c, 0x2160c4, 0x2f9e44, 0x23262b]) });
+        else if (what === 'lamp') put(L.lamp, ...spot(lx, front - 0.7), ry);
+      }
+      if (drive !== null && rnd() < 0.4) put(L.bin, ...spot(drive - 1.15, side - 0.4), ry, { c: pick([0x3f6b3a, 0x2d5c9a, 0x5a5e66]) });
+    }
+    // the back garden: the claimed strip plus whatever lies free behind it
+    let end = rear;
+    for (const d of [21, 18, 15, 12, 9, 6, 3]) { const [x, z] = spot(0, rear - d / 2); if (claim(x, z, w - 0.05, d, ry, 6, 8.8)) { end = rear - d; break; } }
+    const depth = house - end;
+    if (depth > 0.8) garden(...spot(0, house - depth / 2), ry, w, depth, kind);
   }
 
-  // everything still open inside the districts, biggest pieces first. headingAt(x, z) = direction of the nearest street.
+  // what is still open behind shops and towers. Among houses nothing is added: a garden belongs to a house, and the
+  // streets there are close enough together for two rows of lots back to back. headingAt(x, z) = direction of the nearest street.
   function fill(headingAt) {
     for (const [w, d, step] of [[30, 19, 9], [19, 16, 7], [13, 12, 5], [9, 9, 4.5], [6, 6, 4]]) {
       for (const dist of W.DISTRICTS) {
-        const home = HOMES.has(dist.kind); if (!home && !URBAN.has(dist.kind)) continue;
-        if (dist.box && (w < 13 || w >= 26)) continue;
+        if (!URBAN.has(dist.kind)) continue;
         for (let x = dist.x - dist.rx; x <= dist.x + dist.rx; x += step) for (let z = dist.z - dist.rz; z <= dist.z + dist.rz; z += step) {
-          if (W.spread(dist, x, z) > 1.02 || (dist.box && W.districtAt(x, z) !== dist) || taken(x, z) || W.terrainH(x, z) < 1.8) continue;
-          if (dist.kind === 'desert' && W.anyRoadDist(x, z, 40) > 34) continue;                   // beyond the houses the desert stays desert
+          if (W.spread(dist, x, z) > 1.02 || taken(x, z) || W.terrainH(x, z) < 1.8) continue;
           const ry = headingAt(x, z), turned = rnd() < 0.5 && w !== d, a = ry + (turned ? PI / 2 : 0);
-          if (!claim(x, z, w, d, a, 5, 9.4)) continue;
-          if (!home) { courtyard(x, z, a, w, d, dist.kind); continue; }
-          if (dist.box) { if (rnd() < 0.3) green(x, z, a, w, d, dist.kind); else garden(x, z, a, w, d, dist.kind); }
-          else if (w >= 26) { const t = pick(['ball', 'foot', 'tennis', 'play', 'beds', 'green']); if (t === 'play') playground(x, z, a, w, d, dist.kind); else if (t === 'beds' && dist.kind !== 'ski' && dist.kind !== 'desert') allotments(x, z, a, w, d); else if (t === 'ball' || t === 'foot' || t === 'tennis') court(x, z, a, w, d, t); else green(x, z, a, w, d, dist.kind); }
-          else if (w >= 19) { const t = pick(['play', 'beds', 'green', 'garden', 'garden']); if (t === 'play') playground(x, z, a, w, d, dist.kind); else if (t === 'beds' && dist.kind !== 'ski' && dist.kind !== 'desert') allotments(x, z, a, w, d); else if (t === 'green') green(x, z, a, w, d, dist.kind); else garden(x, z, a, w, d, dist.kind); }
-          else garden(x, z, a, w, d, dist.kind);
+          if (claim(x, z, w, d, a, 5, 9.4)) courtyard(x, z, a, w, d, dist.kind);
         }
       }
     }
@@ -172,14 +171,19 @@ export function buildYards({ add, claim, taken, paint, merge, instances, stdV, s
     make([cyl(0.55, 0.55, 0.07, 10, 0, 0.74, 0, '#e8e4da'), cyl(0.05, 0.05, 0.72, 5, 0, 0.37, 0, '#6b6f76'), ...[-0.95, 0.95].flatMap(x => [box(0.46, 0.07, 0.46, x, 0.45, 0, '#8a5a3a'), box(0.07, 0.5, 0.46, x * 1.22, 0.72, 0, '#8a5a3a'), box(0.36, 0.42, 0.36, x, 0.21, 0, '#3c3f45')])], L.table);
     make([paint(new THREE.ConeGeometry(1.25, 0.5, 8).translate(0, 2.35, 0), '#ffffff'), cyl(0.035, 0.035, 2.2, 5, 0, 1.1, 0, '#d9d9d9')], L.umbrella, 'mid');
     make([box(1.7, 0.09, 0.5, 0, 0.45, 0, '#a8713f'), box(1.7, 0.4, 0.08, 0, 0.78, -0.24, '#a8713f'), box(0.1, 0.45, 0.45, -0.7, 0.22, 0, '#34383f'), box(0.1, 0.45, 0.45, 0.7, 0.22, 0, '#34383f')], L.bench);
-    make([box(0.9, 0.1, 0.9, 0, 1.5, -0.9, '#f2c230'), ...[-0.4, 0.4].flatMap(x => [box(0.08, 1.5, 0.08, x, 0.75, -1.3, '#2160c4'), box(0.08, 1.5, 0.08, x, 0.75, -0.5, '#2160c4')]), paint(new THREE.BoxGeometry(0.7, 0.07, 2.4).rotateX(0.6).translate(0, 0.83, 0.5), '#d6322c')], L.slide);
-    make([box(2.6, 0.2, 2.6, 0, 0.1, 0, '#a8713f'), box(2.3, 0.04, 2.3, 0, 0.21, 0, '#ecd9a0'), cyl(0.18, 0.14, 0.26, 8, 0.5, 0.35, 0.3, '#d6322c')], L.sand);
-    make([cyl(0.08, 0.1, 3.2, 8, 0, 1.6, 0, '#4a4f57'), box(1.6, 1, 0.08, 0, 3.3, 0.25, '#f4f4f0'), paint(new THREE.TorusGeometry(0.24, 0.025, 6, 12).rotateX(PI / 2).translate(0, 2.98, 0.55), '#e8622a')], L.hoop, 'mid');
-    make([box(10, 0.9, 0.04, 0, 0.55, 0, '#e9ecef'), box(0.1, 1.1, 0.1, -5, 0.55, 0, '#3c4048'), box(0.1, 1.1, 0.1, 5, 0.55, 0, '#3c4048')], L.net);
-    make([box(0.12, 2.2, 0.12, -2.4, 1.1, 0, '#f4f4f4'), box(0.12, 2.2, 0.12, 2.4, 1.1, 0, '#f4f4f4'), box(4.9, 0.12, 0.12, 0, 2.2, 0, '#f4f4f4'), box(4.8, 0.05, 0.9, 0, 0.05, -0.45, '#c9ced4')], L.goal, 'mid');
     make([paint(new THREE.IcosahedronGeometry(0.55, 0).scale(1, 0.8, 1).translate(0, 0.38, 0), '#4f9a3e'), paint(new THREE.IcosahedronGeometry(0.34, 0).translate(0.42, 0.28, 0.12), '#3f8a44')], L.bush, 'mid');
     make([box(0.7, 1.05, 0.75, 0, 0.53, 0, '#ffffff'), box(0.76, 0.1, 0.82, 0, 1.1, 0, '#c9c9c9')], L.bin);
+    make([box(2.02, 0.62, 0.24, 0, 0.31, 0, '#ffffff'), box(2.04, 0.08, 0.34, 0, 0.66, 0, '#d8d8d8')], L.wall, 'mid');
+    make([box(0.26, 1.15, 0.3, 0, 0.57, 0, '#ffffff'), box(0.34, 0.09, 0.38, 0, 1.19, 0, '#d0d0d0')], L.pier, 'mid');
+    make([0, 1, 2, 3, 4].map(k => paint(new THREE.OctahedronGeometry(0.15, 0).translate((k - 2) * 0.16, 0.2 + (k % 2) * 0.09, (k % 3 - 1) * 0.08), '#ffffff')), L.bloom);
+    make([...[-0.5, 0.5].map(x => paint(new THREE.TorusGeometry(0.32, 0.03, 4, 10).translate(x, 0.34, 0), '#222428')), box(0.9, 0.05, 0.05, 0, 0.55, 0, '#ffffff'), box(0.05, 0.5, 0.05, -0.2, 0.55, 0, '#ffffff'), box(0.05, 0.6, 0.05, 0.38, 0.62, 0, '#ffffff'), box(0.24, 0.07, 0.12, -0.22, 0.82, 0, '#222428'), box(0.06, 0.06, 0.44, 0.38, 0.93, 0, '#222428')], L.bike);
+    make([cyl(0.05, 0.07, 1.5, 6, 0, 0.75, 0, '#2b2f35'), box(0.26, 0.3, 0.26, 0, 1.65, 0, '#ffe9a8'), box(0.34, 0.06, 0.34, 0, 1.83, 0, '#2b2f35')], L.lamp);
+    // see-through fences: one flat panel each, the bars painted on it
+    const panel = (list, draw, tall) => { const map = canvasTex(256, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; draw(g, w, h); }, false);
+      instances(new THREE.PlaneGeometry(2, tall).translate(0, tall / 2, 0), new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), list, { cast: false, receive: true, lod: 'mid', cell: 260 }); };
+    panel(L.picket, (g, w, h) => { for (let x = 6; x < w; x += 32) { g.beginPath(); g.moveTo(x, h); g.lineTo(x, 22); g.lineTo(x + 10, 6); g.lineTo(x + 20, 22); g.lineTo(x + 20, h); g.fill(); } g.fillRect(0, 40, w, 12); g.fillRect(0, 92, w, 12); }, 0.95);
+    panel(L.rail, (g, w, h) => { for (let x = 4; x < w; x += 20) { g.fillRect(x, 8, 6, h); g.beginPath(); g.arc(x + 3, 9, 6, 0, 7); g.fill(); } g.fillRect(0, 24, w, 7); g.fillRect(0, 104, w, 7); }, 1.1);
   }
 
-  return { backYard, fill, finish, garden };
+  return { lot, fill, finish, garden };
 }

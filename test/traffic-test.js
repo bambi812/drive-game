@@ -28,9 +28,10 @@ for (const lane of T.lanes) { if (!lane.stops.length) continue; for (const c of 
 ck(passes > 50 && ran === 0 && stopped > 0, `side-road cars stop at red lights (${ran} of ${passes} passes ran a red, over two laps)`);
 { const city = new Traffic(48), t0 = 1000; let red = 0, through = 0; for (let i = 0; i < 4000; i++) { const before = city.cars.map(c => c.s); city.step(0.05, [], t0 + i * 0.05); void before; if (i % 20 === 0) red += city.cars.filter(c => c.v < 0.3).length; through += 0; }
   ck(red > 0, `main-road cars stop for the lights too (${red} standing samples)`); }
-// a car stops for a player standing in front of it
+// a driver copes with a player standing in front: waits, or steers round (which one depends on who is coming the other way)
 let first = null; T.update(1000, 0.016, { x: 30, z: -330 }, far, 200, 1, (c, p) => { first ||= { c, x: p.x, z: p.z, fx: p.fx, fz: p.fz }; });
-const me = { x: first.x + first.fx * 7, z: first.z + first.fz * 7 }; let moved = null;
-for (let i = 1; i <= 120; i++) T.update(1000 + i / 60, 1 / 60, { x: 30, z: -330 }, me, 200, 1, (c, p) => { if (c === first.c) moved = Math.hypot(p.x - first.x, p.z - first.z); });
-ck(moved !== null && moved < 2.5, `a car waits behind the player (moved ${moved?.toFixed(1)} m in 2 s)`);
+const me = { x: first.x + first.fx * 7, z: first.z + first.fz * 7 };
+let closest = null;
+for (let i = 1; i <= 120; i++) T.update(1000 + i / 60, 1 / 60, { x: 30, z: -330 }, me, 200, 1, (c, p) => { if (c === first.c) closest = Math.min(closest ?? 99, Math.hypot(p.x - me.x, p.z - me.z)); });
+ck(closest !== null && closest > 2.2, `a car waits behind the player or goes round, never into them (closest ${closest?.toFixed(1)} m)`);
 console.log(fail ? 'FAIL' : 'PASS'); process.exit(fail ? 1 : 0);

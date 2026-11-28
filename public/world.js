@@ -335,7 +335,7 @@ export const DISTRICTS = [
   { id: 'villas', name: 'VILLA HEIGHTS', x: -2330, z: -250, rx: 270, rz: 220, kind: 'villas' },
   { id: 'airfield', name: 'AIRFIELD', x: 2000, z: 2290, rx: 450, rz: 90, kind: 'airfield' },
   // last, so the quarters above come first: the neighbourhoods that join them into one city (box: squarish, not oval)
-  { id: 'midtown', name: 'MIDTOWN', x: -40, z: 80, rx: 1080, rz: 840, kind: 'town', box: true, plan: [104, 0, 16] },
+  { id: 'midtown', name: 'MIDTOWN', x: -40, z: 80, rx: 1080, rz: 840, kind: 'town', box: true, plan: [72, 0, 12] },
 ];
 // how far out a point is in a district: 0 in the middle, 1 on its edge
 export const spread = (d, x, z) => { const a = Math.abs(x - d.x) / d.rx, b = Math.abs(z - d.z) / d.rz; return d.box ? Math.sqrt(Math.sqrt(a ** 4 + b ** 4)) : Math.hypot(a, b); };

@@ -2,6 +2,7 @@
 // Layout is seeded, so every player sees the same world. Solid things stay clear of every road.
 import * as THREE from 'three';
 import * as W from './world.js';
+import { houseModels } from './houses.js';
 
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const isDesert = (x, z) => W.dryness(x, z) > 0.5;
@@ -49,31 +50,6 @@ function join(list) {
   for (let g of list) { if (g.index) g = g.toNonIndexed(); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); col.push(...g.attributes.color.array); }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return o;
 }
-// loose triangles (roof slopes, gable ends), corners given anticlockwise as seen from outside
-const tris = (col, ...v) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); g.computeVertexNormals(); return paintG(g, col); };
-const sheet = (col, a, b, c, d) => [tris(col, a, b, c, a, c, d), tris('#5a5048', c, b, a, d, c, a)];          // a roof slope and its underside
-// a flat detail on a wall: face 0 = front (+z), 1 = back, 2 = right (+x), 3 = left
-const onWall = (w, d, face, u, y, wd, ht, off, col) => { const turn = [0, Math.PI, Math.PI / 2, -Math.PI / 2][face], out = (face < 2 ? d : w) / 2 + off; return paintG(new THREE.PlaneGeometry(wd, ht).translate(u, y, out).rotateY(turn), col); };
-export function houseGeo(wall, roof, w, d, hgt, garage = false) {
-  const g = [box(w, hgt + 2.2, d, 0, (hgt - 2.2) / 2, 0, wall), box(w + 0.12, 0.55, d + 0.12, 0, 0.2, 0, '#8b8780')];     // walls on a stone plinth
-  // pitched roof with eaves, gables, ridge cap and a chimney
-  const rise = d * 0.34, X = w / 2 + 0.35, Z = d / 2 + 0.55, e = hgt - 0.12, r = hgt + rise, top = hgt + rise * (d / 2) / Z;
-  g.push(...sheet(roof, [-X, e, Z], [X, e, Z], [X, r, 0], [-X, r, 0]), ...sheet(roof, [X, e, -Z], [-X, e, -Z], [-X, r, 0], [X, r, 0]));
-  g.push(tris(wall, [w / 2, hgt, d / 2], [w / 2, hgt, -d / 2], [w / 2, top, 0]), tris(wall, [-w / 2, hgt, -d / 2], [-w / 2, hgt, d / 2], [-w / 2, top, 0]));
-  g.push(box(X * 2, 0.12, 0.28, 0, r + 0.02, 0, '#34302d'), box(0.55, 1.5, 0.55, w * 0.27, hgt + rise * 0.75, -d * 0.12, '#9a6a55'), box(0.68, 0.12, 0.68, w * 0.27, hgt + rise * 0.75 + 0.8, -d * 0.12, '#4a4440'));
-  for (const s of [-1, 1]) g.push(box(X * 2, 0.16, 0.12, 0, e - 0.02, s * Z, '#ecebe6'));          // gutters
-  // windows: white frame, dark glass, a glazing bar and a sill
-  const win = (face, u, y, wd = 1.15) => { g.push(onWall(w, d, face, u, y, wd + 0.2, 1.4, 0.012, '#f1f0ea'), onWall(w, d, face, u, y, wd, 1.2, 0.024, '#34495c'), onWall(w, d, face, u, y + 0.25, wd, 0.55, 0.03, '#5f7d96'), onWall(w, d, face, u, y, 0.07, 1.2, 0.036, '#f1f0ea'), onWall(w, d, face, u, y - 0.74, wd + 0.36, 0.11, 0.05, '#c9c6bd')); };
-  for (const y of hgt > 4.4 ? [1.6, hgt - 1.35] : [1.6]) { for (const u of [-w * 0.3, w * 0.3]) { win(0, u, y); win(1, u, y); } win(2, 0, y, 0.95); win(3, 0, y, 0.95); }
-  if (hgt > 4.4) win(0, 0, hgt - 1.35, 0.8);
-  // front door under a small canopy, with a step
-  g.push(onWall(w, d, 0, 0, 1.2, 1.2, 2.35, 0.015, '#f1f0ea'), onWall(w, d, 0, 0, 1.15, 0.98, 2.18, 0.03, '#5b3a28'), onWall(w, d, 0, 0.3, 1.1, 0.09, 0.2, 0.045, '#d8c27a'),
-    box(1.8, 0.1, 0.9, 0, 2.5, d / 2 + 0.45, roof), box(1.5, 0.2, 0.8, 0, 0.1, d / 2 + 0.4, '#a6a29a'));
-  if (garage) { const gx = w / 2 + 1.65, gd = d - 1.2;
-    g.push(box(3.3, 5, gd, gx, 0.4, -0.3, wall), box(3.6, 0.18, gd + 0.35, gx, 2.99, -0.3, roof), paintG(new THREE.PlaneGeometry(2.7, 2.25).translate(gx, 1.15, -0.3 + gd / 2 + 0.015), '#d6d7d3'));
-    for (let k = 1; k < 4; k++) g.push(paintG(new THREE.PlaneGeometry(2.7, 0.04).translate(gx, k * 0.56, -0.3 + gd / 2 + 0.03), '#9d9f9c')); }
-  return join(g);
-}
 export function villaGeo(wall, roof) {
   return join([box(15, 2.4, 13, 0, -1, 0, '#cfc6b4'), box(10, 3.4, 8, -1.5, 1.9, -1.5, wall), box(6, 3, 6, -3, 5.1, -2, wall), box(11, 0.3, 9, -1.5, 3.75, -1.5, roof), box(7, 0.3, 7, -3, 6.75, -2, roof),
     box(7, 2.1, 0.12, -1, 1.5, 2.56, '#7fb4d6'), box(4, 1.7, 0.12, -3, 5.1, 1.06, '#7fb4d6'), box(4.4, 2.8, 6, 5.7, 1.6, -2.5, wall), box(3.4, 2.2, 0.12, 5.7, 1.3, 0.56, '#6d5844'),
@@ -90,16 +66,23 @@ export function buildScenery({ scene, rnd, merge, paint, instances, foliage, sol
   const houseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
 
   // hamlets: a few farmhouses in the open
-  const kinds = [houseGeo('#f2ede2', '#3a4350', 8, 6.4, 3.2), houseGeo('#8a6246', '#2f3338', 7, 6, 3.1), houseGeo('#f2ede2', '#8f4636', 11, 8, 5.4)], placed = [[], [], []], yards = [], all = [];
+  const kinds = houseModels().filter(m => m.set === 'town' && !m.garage).map(m => m.geo), placed = kinds.map(() => []), fence = [], yards = [], all = [];
   for (let n = 0; n < 9000 * more && yards.length < 45 * more; n++) {
     const [x, z] = anywhere(); if (isDesert(x, z) || open(x, z, 34) === null || roadDist(x, z, 130) > 130 || W.terrainSlope(x, z) > 0.1 || yards.some(p => Math.hypot(x - p.x, z - p.z) < 220)) continue;
     yards.push({ x, z });
     for (let k = 0, got = 0; k < 20 && got < 3; k++) {
       const hx = x + R(-26, 26), hz = z + R(-26, 26), hh = open(hx, hz, 20); if (hh === null || W.terrainSlope(hx, hz) > 0.14 || all.some(p => Math.hypot(hx - p.x, hz - p.z) < 15)) continue;
-      const t = (rnd() * 3) | 0, turn = (rnd() * 4 | 0) * Math.PI / 2; placed[t].push({ x: hx, y: hh, z: hz, ry: turn }); all.push({ x: hx, z: hz }); got++; solidBox(hx, hz, 4.5, 4.5);
+      const t = (rnd() * kinds.length) | 0, turn = (rnd() * 4 | 0) * Math.PI / 2; placed[t].push({ x: hx, y: hh, z: hz, ry: turn }); all.push({ x: hx, z: hz }); got++; solidBox(hx, hz, 4.5, 4.5);
+      // its yard: a fence all round with a gate before the door
+      for (const [ax, az, bx, bz] of [[-5.5, 6, -1, 6], [1, 6, 5.5, 6], [5.5, 6, 5.5, -7], [5.5, -7, -5.5, -7], [-5.5, -7, -5.5, 6]]) {
+        const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 2));
+        for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, lx = ax + (bx - ax) * f, lz = az + (bz - az) * f, fx = hx + lx * Math.cos(turn) + lz * Math.sin(turn), fz = hz - lx * Math.sin(turn) + lz * Math.cos(turn);
+          fence.push({ x: fx, y: W.terrainH(fx, fz), z: fz, ry: turn + Math.atan2(-(bz - az), bx - ax), sx: len / n / 2, sy: 1, sz: 1 }); }
+      }
     }
   }
   kinds.forEach((g, i) => instances(g, houseMat, placed[i], { receive: true }));
+  instances(merge([paint(new THREE.BoxGeometry(1.96, 0.09, 0.06).translate(0, 0.8, 0), '#e9e4d6'), paint(new THREE.BoxGeometry(1.96, 0.09, 0.06).translate(0, 0.45, 0), '#e9e4d6'), paint(new THREE.BoxGeometry(0.11, 1.05, 0.11).translate(-0.95, 0.52, 0), '#d8d2c2'), paint(new THREE.BoxGeometry(0.11, 1.05, 0.11).translate(0, 0.52, 0), '#d8d2c2')]), houseMat, fence, { cast: false });
   const clearOfHouses = (x, z, d) => !all.some(p => Math.abs(x - p.x) < d && Math.abs(z - p.z) < d);
 
   // woods

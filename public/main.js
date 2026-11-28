@@ -309,10 +309,26 @@ function mixPlants(kind, list, opts) {
   let first = null; for (const [k, g] of groups) first = instances(FOL[k].geo, FOL[k].mat, g, { ...opts, mixed: true }) || first;
   return first;
 }
-function instances(geo, mat, list, { cast = true, receive = false, lod: cls0, mixed = false } = {}) {
+const treeSpots = new Map(), treePits = [];
+function plantTrees(list) {
+  return list.filter(o => {
+    if (!W.districtAt(o.x, o.z, 1.05)) return true;                     // woods in the open may stand as close as they like
+    const i = Math.floor(o.x / 4), j = Math.floor(o.z / 4), apart = 2.2 + 1.6 * (o.sx || 1);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const t of treeSpots.get(a * 8192 + b) || []) if (Math.hypot(t.x - o.x, t.z - o.z) < apart) {
+      const trunks = solids.get(sKey(Math.floor(o.x / 16), Math.floor(o.z / 16))), k = trunks ? trunks.findIndex(q => q.r > 0 && q.r < 0.5 && Math.abs(q.x - o.x) < 0.01 && Math.abs(q.z - o.z) < 0.01) : -1;
+      if (k >= 0) trunks.splice(k, 1);                                   // its trunk must not stay behind to crash into
+      return false;
+    }
+    let l = treeSpots.get(i * 8192 + j); if (!l) treeSpots.set(i * 8192 + j, l = []); l.push(o);
+    const y = pavements.heightAt(o.x, o.z); if (y !== null) treePits.push({ x: o.x, y, z: o.z });
+    return true;
+  });
+}
+function instances(geo, mat, list, { cast = true, receive = false, lod: cls0, mixed = false, cell: size = 0 } = {}) {
+  if (!mixed && lodInfo?.get(geo)?.cls === 'near') list = plantTrees(list);
   if (!mixed && (geo === FOL.broad.geo || geo === FOL.bush.geo)) return mixPlants(geo === FOL.broad.geo ? 'broad' : 'bush', list, { cast, receive, lod: cls0 }); // list of {x,y,z,ry,sx,sy,sz,c,rx,rz}; big lists are split into 300 m cells so frustum culling works
   if (!list.length) return null; const cells = new Map(), info = lodInfo?.get(geo), cls = cls0 || info?.cls || 'static', imp = info?.impostor;
-  const cell = imp ? 340 : info?.cls === 'small' ? 420 : 480; if (list.length > (info ? 60 : 300)) for (const o of list) { const k = Math.floor(o.x / cell) * 4096 + Math.floor(o.z / cell); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o); } else cells.set(0, list);
+  const cell = size || (imp ? 340 : info?.cls === 'small' ? 420 : 480); if (size || list.length > (info ? 60 : 300)) for (const o of list) { const k = Math.floor(o.x / cell) * 4096 + Math.floor(o.z / cell); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o); } else cells.set(0, list);
   let first = null, cc = new THREE.Color();
   const build = (g, material, sub, castIt, recv) => {
     const m = new THREE.InstancedMesh(g, material, sub.length);
@@ -364,7 +380,7 @@ const solidBox = (cx, cz, hw, hd) => { const o = { x: cx, z: cz, r: 0, hw, hd };
 
 // ---------------------------------------------------------------- TOWNS: buildings, lamps, road signs
 const lampGeo = merge([paint(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 6).translate(0, 4.25, 0), '#59616b'), paint(new THREE.BoxGeometry(2.2, 0.12, 0.12).translate(1, 8.45, 0), '#59616b'), paint(new THREE.BoxGeometry(0.7, 0.18, 0.4).translate(2, 8.35, 0), '#fff3b0')]).scale(0.8, 0.8, 0.8);
-const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
+const town = buildTown({ lod, scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
 townTaken = town.taken; addPlaces(town.civic);
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
 const localTraffic = createLocalTraffic();     /* before the people and the streets: they need the bus stops */
@@ -392,6 +408,7 @@ function carsForPeople(c) {
 }
 const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, busStops: localTraffic.busStops, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
+instances(merge([paint(new THREE.CylinderGeometry(0.68, 0.68, 0.04, 14).translate(0, 0.012, 0), '#4e3a28'), paint(new THREE.RingGeometry(0.68, 0.86, 14).rotateX(-Math.PI / 2).translate(0, 0.045, 0), '#8f8b83')]), stdV, treePits, { cast: false, receive: true, lod: 'mid', cell: 300 });
 { const slabs = pavements.level(town.fronts, terrainH), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
   for (const q of slabs) { const o = pos.length / 3; for (const [x, y, z] of q) { pos.push(x, y, z); uv.push(x / 2.4, z / 2.4); } idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, pavements.material); m.receiveShadow = true; scene.add(m); }
