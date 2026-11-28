@@ -74,8 +74,8 @@ function derive(S) {
 }
 const newWheel = (front, side) => ({ front, side, om: 0, ang: 0, xd: 0, yd: 0, x: 0, xp: null, hit: false, N: 0, sink: 0, kind: 'road', abs: 1, kap: 0, alp: 0, temp: 65, Fx: 0, Fy: 0, slipV: 0, sus: 0, cx: 0, cy: 0, cz: 0, nrm: [0, 1, 0], mu: 1, wet: 0, dg: 0, air: 0, steer: 0 });
 export function newCar(x = 0, z = 0, yaw = 0) {
-  return { x, z, yaw, u: 0, v: 0, r: 0, y: groundAt(x, z), vy: 0, air: false, rpm: 900, gear: 1, shiftT: 0, shifts: 0, boost: 0, lim: false, thr: 0, nitro: 100, steer: 0, ax: 0, ay: 0, absOn: false, tcsOn: false, escOn: false, locked: false,
-    pitch: 0, roll: 0, kmh: 0, slip: 0, rearSlip: 0, spin: false, kind: 'road', nitroOn: false, hb: false, airT: 0, landed: 0, scrape: 0, drowned: false, wetT: 0, impact: 0, b: null, init: { x, z, yaw }, w: [newWheel(1, 1), newWheel(1, -1), newWheel(0, 1), newWheel(0, -1)], mq: [0, 0, 0, 1], F: [0, 0, 1], L: [1, 0, 0], U: [0, 1, 0], _acc: 0 };
+  return { x, z, yaw, u: 0, v: 0, r: 0, y: groundAt(x, z), vy: 0, air: false, rpm: 900, gear: 1, shiftT: 0, shifts: 0, boost: 0, lim: false, thr: 0, steer: 0, ax: 0, ay: 0, absOn: false, tcsOn: false, escOn: false, locked: false,
+    pitch: 0, roll: 0, kmh: 0, slip: 0, rearSlip: 0, spin: false, kind: 'road', hb: false, airT: 0, landed: 0, scrape: 0, drowned: false, wetT: 0, impact: 0, b: null, init: { x, z, yaw }, w: [newWheel(1, 1), newWheel(1, -1), newWheel(0, 1), newWheel(0, -1)], mq: [0, 0, 0, 1], F: [0, 0, 1], L: [1, 0, 0], U: [0, 1, 0], _acc: 0 };
 }
 // teleport / respawn: the rigid body is rebuilt on the next step (needs the spec). u = initial forward speed
 export function placeCar(c, x, z, yaw, u = 0) { c.init = { x, z, yaw }; c.x = x; c.z = z; c.yaw = yaw; c.y = groundAt(x, z); c.u = u; c.v = c.r = c.vy = 0; c.b = null; c.drowned = false; c.air = false; c._acc = 0; }
@@ -108,11 +108,13 @@ function sub(c, S, inp, h) {
     if (inp.shiftReq) { const g0 = c.gear, up = inp.shiftReq > 0; inp.shiftReq = 0; const g1 = up ? (g0 < 0 ? (spd < 2 ? 1 : g0) : Math.min(S.gears.length, g0 + 1)) : (g0 > 1 ? g0 - 1 : g0 === 1 && spd < 2 ? -1 : g0); if (g1 !== g0) { c.gear = g1; c.shiftT = S.shift * 0.7; B.ramp = 0; c.shifts++; } }
   } else if (c.gear < 0) { if (thr > 0.05 && u > -1) c.gear = 1; } else if (brk > 0.05 && u < 0.8 && thr < 0.05) c.gear = -1;
   const rev = c.gear < 0, drive = engineOff ? 0 : manual ? thr : rev ? brk : thr, brakeIn = manual ? brk : rev ? thr : brk;
-  let lock = S.steerMax / (1 + Math.pow(spd / 22, 1.6)) + 0.05;
-  if (aCS && spd > 8) lock = Math.min(lock, Math.max(0.06, d.L * 1.15 * G * S.muF / (spd * spd) + APK * 0.8));   // steering assist: full input turns the front wheels only as far as the tyres can use (a held key no longer overdrives them into understeer)
+  // arcade handling (a setting): more grip, quicker steering and a car that goes where it is pointed; the simulation underneath stays the same
+  const arc = !!inp.arcade && !c.air;
+  let lock = S.steerMax / (1 + Math.pow(spd / (arc ? 34 : 22), 1.6)) + (arc ? 0.06 : 0.05);
+  if (aCS && spd > 8) lock = Math.min(lock, Math.max(0.06, d.L * 1.15 * G * S.muF * (arc ? 1.3 : 1) / (spd * spd) + APK * 0.8));   // steering assist: full input turns the front wheels only as far as the tyres can use (a held key no longer overdrives them into understeer)
   let target = clamp(inp.steer, -1, 1) * lock;
   if (aCS && spd > 6 && c.air === false) { const slipR = Math.atan2(v - d.b * yawRate, Math.max(spd, 1)); target += clamp(slipR * 0.55, -0.35, 0.35) * (Math.abs(inp.steer) > 0.05 ? 0.6 : 1); }   // counter-steer assist
-  const rate = 7 * h * (Math.abs(target) > Math.abs(c.steer) ? 1 : 1.6); c.steer += clamp(target - c.steer, -rate, rate);
+  const rate = (arc ? 11 : 7) * h * (Math.abs(target) > Math.abs(c.steer) ? 1 : 1.6); c.steer += clamp(target - c.steer, -rate, rate);
   const dl = clamp(c.steer, -0.65, 0.65), tn = Math.tan(dl);
   const dFL = Math.atan(d.L * tn / (d.L - t / 2 * tn)), dFR = Math.atan(d.L * tn / (d.L + t / 2 * tn));
   // ---- suspension: raycast each wheel along -U from its attach point
@@ -158,14 +160,14 @@ function sub(c, S, inp, h) {
     let Fg = [Fw[0] - n[0] * fn, Fw[1] - n[1] * fn, Fw[2] - n[2] * fn]; const fl = Math.hypot(...Fg); Fg = [Fg[0] / fl, Fg[1] / fl, Fg[2] / fl]; const Lg = cross(n, Fg);
     w.Fg = Fg; w.Lg = Lg; w.r = r; w.vx = dot(vc, Fg); w.vy = dot(vc, Lg); w.vn = dot(vc, n);
     // load-sensitive grip, per-surface multiplier
-    const N0 = m * G / 4, ls = S.loadSens == null ? 0.12 : S.loadSens; w.muE = (fr_(w) ? S.muF : S.muR) * w.mu * clamp(1 - ls * (w.N / N0 - 1), 0.55, 1.25) * (inp.heat ? tyreGrip(w.temp) : 1);
+    const N0 = m * G / 4, ls = S.loadSens == null ? 0.12 : S.loadSens; w.muE = (fr_(w) ? S.muF : S.muR) * w.mu * clamp(1 - ls * (w.N / N0 - 1), 0.55, 1.25) * (inp.heat ? tyreGrip(w.temp) : 1) * (arc ? (fr_(w) ? 1.3 : hb ? 0.8 : 1.4) : 1);
     gAvg += 1; }
   // brake torques (bias, ABS state, handbrake rear only, hold at standstill)
-  const bias = S.bias || 0.7, Tbk = brakeIn * S.brakeG * m * G * rw * 0.97, hbT = (S.hbT || 0.5) * m * G * rw * clamp(S.muR / 1.1, 1, 1.7), hold = (!rev ? (thr < 0.02 && brakeIn < 0.02) : (brk < 0.02 && thr < 0.02)) ? (1 - sstep(spd / 1.2)) : 0;
+  const bias = S.bias || 0.7, Tbk = brakeIn * S.brakeG * m * G * rw * 0.97 * (arc ? 1.3 : 1), hbT = (S.hbT || 0.5) * m * G * rw * clamp(S.muR / 1.1, 1, 1.7), hold = (!rev ? (thr < 0.02 && brakeIn < 0.02) : (brk < 0.02 && thr < 0.02)) ? (1 - sstep(spd / 1.2)) : 0;
   const Tb = [Tbk * bias / 2, Tbk * bias / 2, Tbk * (1 - bias) / 2, Tbk * (1 - bias) / 2]; let escBrake = [0, 0, 0, 0];
   const slipRear = spd > 4 ? Math.abs(Math.atan2(v - d.b * yawRate, spd)) : 0;                    // how far the rear axle is sliding sideways, rad
   c.escOn = false;
-  if (aESC && spd > 5 && !hb && c.air === false) {                                                // stability control: brake the outer front wheel when the car turns more than asked (never damps yaw directly)
+  if (aESC && !arc && spd > 5 && !hb && c.air === false) {                                                // stability control: brake the outer front wheel when the car turns more than asked (never damps yaw directly)
     const grip = S.muR * G / Math.max(spd, 5), rd = clamp(u * Math.tan(clamp(inp.steer, -1, 1) * lock) / d.L / (1 + (spd / 38) ** 2), -grip, grip);   // yaw rate the driver asked for, within what the tyres can hold
     const over = (yawRate - rd) * sg(yawRate), k = Math.max(clamp((over - 0.12) / 0.3, 0, 1), clamp((slipRear - 0.09) / 0.12, 0, 1));
     if (k > 0 && over > 0) { escBrake[yawRate > 0 ? 1 : 0] = k * 0.3 * m * G * rw; c.escOn = true; } }
@@ -174,7 +176,6 @@ function sub(c, S, inp, h) {
   const redline = S.redline, idleW = (S.idle || 900) * TAU / 60; let we = B.we;
   const ratioOf = g => g < 0 ? -S.rev * S.final : S.gears[g - 1] * S.final, Rg = ratioOf(c.gear), nrOf = w_ => w_ * 60 / TAU / redline;
   const drv = S.drive === 'AWD' ? [S.awdF / 2, S.awdF / 2, (1 - S.awdF) / 2, (1 - S.awdF) / 2] : S.drive === 'FWD' ? [0.5, 0.5, 0, 0] : [0, 0, 0.5, 0.5];
-  const nitroOn = !!inp.nitro && c.nitro > 0 && drive > 0.1 && !rev; c.nitroOn = nitroOn; c.nitro = clamp(c.nitro + (nitroOn ? -24 : 6) * h, 0, 100);
   B.thrS += (drive - B.thrS) * Math.min(1, h / 0.045); const thrE = B.thrS;
   c.shiftT = Math.max(0, c.shiftT - h); B.shiftBlock = Math.max(0, B.shiftBlock - h); B.limT = Math.max(0, B.limT - h); c.thr = drive;
   if (c.shiftT === 0 && B.ramp < 1) B.ramp = Math.min(1, B.ramp + h / Math.min(0.06, S.shift * 0.6));
@@ -193,7 +194,7 @@ function sub(c, S, inp, h) {
   const hi = h / NW, acc = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; let rearS = 0; c.absOn = false;
   for (let it = 0; it < NW; it++) {
     const rpm = we * 60 / TAU, nr = rpm / redline;
-    let pk = S.torque * curve(S, nr) * (1 - S.turbo + S.turbo * c.boost) * (nitroOn ? 1.35 : 1) * (S.vmax && u > 0 ? clamp((S.vmax / 3.6 - u) / 1.5, 0, 1) : 1) * (rev ? clamp((11 + u) / 2, 0, 1) : 1);
+    let pk = S.torque * curve(S, nr) * (1 - S.turbo + S.turbo * c.boost) * (arc ? 1.12 : 1) * (S.vmax && u > 0 ? clamp((S.vmax / 3.6 - u) / 1.5, 0, 1) : 1) * (rev ? clamp((11 + u) / 2, 0, 1) : 1);
     c.lim = rpm >= redline * 0.995 && thrE > 0.2; if (rpm >= redline) B.limT = 0.07;
     let thrC = thrE * (aTCS ? 0.4 + 0.6 * B.tcsS : 1); if (B.limT > 0 || c.shiftT > 0) thrC = 0;
     // launch control (manual gearbox): standing on brake and throttle together holds the engine at the best revs with the clutch out
@@ -253,7 +254,7 @@ function sub(c, S, inp, h) {
   c.spin = false; let sl = 0;
   for (let i = 0; i < 4; i++) { const w = W[i]; if (!w.hit || w.N <= 0) { w.slipV = 0; continue; }
     const fx = acc[i][0] / NW, fy = acc[i][1] / NW, Fv = [w.Fg[0] * fx + w.Lg[0] * fy + w.nrm[0] * w.N, w.Fg[1] * fx + w.Lg[1] * fy + w.nrm[1] * w.N, w.Fg[2] * fx + w.Lg[2] * fy + w.nrm[2] * w.N];
-    addF(Fv, w.r); w.Fx = fx; w.Fy = fy;
+    addF(Fv, arc ? [w.r[0] + U[0] * d.cgh * 0.5, w.r[1] + U[1] * d.cgh * 0.5, w.r[2] + U[2] * d.cgh * 0.5] : w.r); w.Fx = fx; w.Fy = fy;     // arcade: forces act higher up, so extra grip never rolls the car
     // sliding speed of the contact patch (for sound, smoke, tracks)
     const sv = rw * w.om - w.vx; w.slipV = Math.hypot(sv * (Math.abs(w.kap) > 0.02 ? 1 : 0.4), w.vy); w.sv = sv;
     w.temp = clamp(w.temp + h * ((Math.abs(fx * sv) * (Math.abs(w.kap) > 0.05 ? 1 : 0.15) + Math.abs(fy * w.vy)) / 15000 - (w.temp - 65) * 0.045 * (1 + spd / 40)), 20, 180);
@@ -269,6 +270,12 @@ function sub(c, S, inp, h) {
   const sp2 = Math.hypot(vel[0], vel[1], vel[2]);
   if (sp2 > 0.1) { const fd = 0.5 * RHO * S.cdA * sp2, dF = [-vel[0] * fd, -vel[1] * fd, -vel[2] * fd]; addF(dF, [U[0] * 0.2, U[1] * 0.2, U[2] * 0.2]);
     const fdn = 0.5 * RHO * (S.clA || 0) * sp2 * sp2; if (fdn > 1) { addF([-U[0] * fdn * 0.45, -U[1] * fdn * 0.45, -U[2] * fdn * 0.45], [F[0] * d.a, F[1] * d.a, F[2] * d.a]); addF([-U[0] * fdn * 0.55, -U[1] * fdn * 0.55, -U[2] * fdn * 0.55], [-F[0] * d.b, -F[1] * d.b, -F[2] * d.b]); } }
+  if (arc && nHit >= 3 && spd > 3 && U[1] > 0.7) {      // arcade: turn at the rate the wheel asks for, and trim sideways sliding unless the handbrake is out
+    let sm = 0; for (const w of W) if (w.hit) sm += w.mu / nHit;
+    const grip = 1.35 * S.muR * G * sm / Math.max(spd, 5) * (hb ? 1.4 : 1), rd = clamp(u * Math.tan(clamp(inp.steer, -1, 1) * lock) / d.L, -grip, grip);
+    Ttot[1] += d.IU * (rd - yawRate) * (hb ? 2 : 3.5) * sm;
+    if (!hb) { const al = clamp(-v * 2.2, -6, 6) * sm * m; Ftot[0] += hL[0] * al; Ftot[2] += hL[2] * al; }
+  }
   // ---- body vs ground (bottoming out, landing, rolling over)
   c.scrape = 0;
   if (c.air || U[1] < 0.92 || maxX > 0.78 * T) {

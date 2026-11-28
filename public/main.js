@@ -595,7 +595,7 @@ const prefs = loadSettings();
 // switches of the car itself (key bindings in the Settings screen)
 const car = { engine: true, lights: false, blink: 0, hazard: false, park: false, cruise: 0 };
 let lookBack = 0;
-const keys = {}, inp = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false }; let steerRaw = 0;
+const keys = {}, inp = { throttle: 0, brake: 0, steer: 0, handbrake: false }; let steerRaw = 0;
 const SPOTS = [['Downtown', 0, -150], ['Shopping District', 60, 720], ['Old Market Promenade', -722, 420], ['The Port', -100, 1800], ['The Strip', 2560, -690], ['Summit', -950, -2300], ['Snow Village', -40, -3330], ['Dragon Pass', -1010, -2850], ['Green Highlands', 3700, -1300], ['Palm Resort', -2300, 370], ['Mirror Lake', 520, -1270], ['Speedway', 2020, 1470]];   // same names as on the map
 let mode = 'drive', fly = { yaw: 0, pitch: -0.2 };
 addEventListener('keydown', e => {
@@ -655,9 +655,9 @@ function readInput(dt) {
   const calm = 1 / (1 + Math.abs(player.st?.u || 0) / 48);                       // the faster you go, the gentler a key press turns the wheel
   const rate = (want === 0 ? 6.5 : (Math.sign(want) === Math.sign(steerRaw) || steerRaw === 0 ? 5 * calm : 9)) * s.steerSens;
   steerRaw += Math.max(-rate * dt, Math.min(rate * dt, want - steerRaw)); inp.steer = steerRaw;
-  inp.handbrake = down('handbrake') || car.park; inp.nitro = down('nitro') || !!keys.ShiftRight;
-  if (touch) { if (touch.gas) inp.throttle = 1; if (touch.brake) inp.brake = 1; if (touch.hb) inp.handbrake = true; if (touch.nitro) inp.nitro = true; }
-  inp.abs = s.abs; inp.tcs = s.tcs; inp.esc = s.esc; inp.cs = s.countersteer; inp.assist = s.esc; inp.manual = s.manual; inp.engineOff = !car.engine; inp.heat = s.tyreHeat; inp.launch = s.launchControl;
+  inp.handbrake = down('handbrake') || car.park;
+  if (touch) { if (touch.gas) inp.throttle = 1; if (touch.brake) inp.brake = 1; if (touch.hb) inp.handbrake = true; }
+  inp.arcade = s.arcade; inp.abs = s.abs; inp.tcs = s.tcs; inp.esc = s.esc; inp.cs = s.countersteer; inp.assist = s.esc; inp.manual = s.manual; inp.engineOff = !car.engine; inp.heat = s.tyreHeat; inp.launch = s.launchControl;
   readPad();
   if (car.cruise) { if (inp.brake > 0.05 || inp.handbrake || !car.engine) car.cruise = 0; else if (inp.throttle < 0.05) inp.throttle = Math.max(0, Math.min(1, (car.cruise - player.st.u) * 0.35 + 0.15)); }
   if (race.id && race.state === 'countdown') { inp.throttle = 0; inp.brake = 0; inp.handbrake = true; }               // hold the car on the grid
@@ -745,7 +745,7 @@ const chase = newChaseState(); let rough = 0, peek = 0;      // peek: how far th
 function chaseCamera(c, dt) {
   const m = camS.mode, sp = Math.abs(c.u), slip = Math.atan2(c.v, Math.max(sp, 4));
   const slideSwing = sp > 6 ? Math.max(-0.55, Math.min(0.55, -Math.sign(slip) * Math.max(0, Math.abs(slip) - 0.09) * 0.9)) : 0;   // swing only in a real slide (> 5 degrees): wheelspin wiggle does not move the view
-  const step = chaseStep(chase, { y: c.y, kmh: c.kmh, nitroOn: c.nitroOn }, m, dt), cam = { ...step, dist: step.dist * settings.camDist, height: step.height * settings.camHeight, fov: step.fov + settings.fov };
+  const step = chaseStep(chase, { y: c.y, kmh: c.kmh }, m, dt), cam = { ...step, dist: step.dist * settings.camDist, height: step.height * settings.camHeight, fov: step.fov + settings.fov };
   lookBack += ((keys[prefs.keys.lookBack] ? 1 : 0) - lookBack) * (1 - Math.exp(-9 * dt));
   const want = c.yaw + slideSwing * (m < 2 ? 1 : 0.2), d = Math.atan2(Math.sin(want - camS.yaw), Math.cos(want - camS.yaw));
   camS.yaw += d * (1 - Math.exp(-(camS.drag ? 0 : (c.u < -1 ? 2.2 : 4.5)) * dt));
@@ -902,7 +902,7 @@ function netFrame(dt, c) {
   const now = performance.now();
   // send my state at 20 Hz
   net.sendT += dt;
-  if (net.sendT >= 0.05 && net.sock && net.joined && net.inWorld && mode !== 'fly') { net.sendT = 0; const f = n => Math.round(n * 1000) / 1000; net.sock.volatile.emit('state', { x: f(c.x), y: f(c.y), z: f(c.z), yaw: f(c.yaw), u: f(c.u), v: f(c.v), r: f(c.r), p: f(c.pitch), rl: f(c.roll), rpm: Math.round(c.rpm), g: c.gear, sw: f(c.steer), br: inp.brake > 0.05 ? 1 : 0, nt: c.nitroOn ? 1 : 0, ft: footState() }); }
+  if (net.sendT >= 0.05 && net.sock && net.joined && net.inWorld && mode !== 'fly') { net.sendT = 0; const f = n => Math.round(n * 1000) / 1000; net.sock.volatile.emit('state', { x: f(c.x), y: f(c.y), z: f(c.z), yaw: f(c.yaw), u: f(c.u), v: f(c.v), r: f(c.r), p: f(c.pitch), rl: f(c.roll), rpm: Math.round(c.rpm), g: c.gear, sw: f(c.steer), br: inp.brake > 0.05 ? 1 : 0, ft: footState() }); }
   // remote players: velocity prediction from the last snapshot + smoothed follow
   net.remotes.forEach(r => {
     if (!r.tgt || !r.pos) { r.root.visible = false; return; } r.root.visible = true;
@@ -1013,7 +1013,7 @@ const estCache = {};
 function estimate(id, up) {                 // real 0-100 km/h from the physics model on flat tarmac, plus spec numbers
   const key = id + JSON.stringify(up || {}); if (estCache[key]) return estCache[key];
   const S = carSpec(id, up); PHYS_TEST.flat = true; const c = newCar(0, 0, 0); let t100 = null;     // a flat strip, wherever the map's hills are
-  for (let t = 0; t < 16; t += 1 / 60) { stepCar(c, { throttle: 1, brake: 0, steer: 0, handbrake: false, nitro: false }, S, 1 / 60); if (c.kmh >= 100) { t100 = t; break; } }
+  for (let t = 0; t < 16; t += 1 / 60) { stepCar(c, { throttle: 1, brake: 0, steer: 0, handbrake: false }, S, 1 / 60); if (c.kmh >= 100) { t100 = t; break; } }
   PHYS_TEST.flat = false;
   return (estCache[key] = { t100: t100 || 16, mass: Math.round(S.mass), torque: Math.round(S.torque), grip: +S.muR.toFixed(2), brake: +S.brakeG.toFixed(2) });
 }
@@ -1135,7 +1135,7 @@ let padPrev = [];
 function readPad() {
   const gp = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(g => g && g.connected); if (!gp) { padPrev = []; return null; }
   const b = i => gp.buttons[i] ? gp.buttons[i].value : 0, edge = i => b(i) > 0.5 && !(padPrev[i] > 0.5), ax = gp.axes[0] || 0, dz = 0.12, s = Math.abs(ax) < dz ? 0 : Math.sign(ax) * Math.pow((Math.abs(ax) - dz) / (1 - dz), 1.5);
-  if (Math.abs(s) > 0.01) { inp.steer = -s; steerRaw = -s; } if (b(7) > 0.04) inp.throttle = b(7); if (b(6) > 0.04) inp.brake = b(6); if (b(0) > 0.5) inp.handbrake = true; if (b(5) > 0.5 || b(2) > 0.5) inp.nitro = true;
+  if (Math.abs(s) > 0.01) { inp.steer = -s; steerRaw = -s; } if (b(7) > 0.04) inp.throttle = b(7); if (b(6) > 0.04) inp.brake = b(6); if (b(0) > 0.5) inp.handbrake = true;
   if (edge(3)) camS.mode = (camS.mode + 1) % 4; if (edge(8) && !race.id) respawn(roadQuery(player.st.x, player.st.z, 1e4).s); padPrev = gp.buttons.map(x => x.value); return gp;
 }
 let rumbleT = 0;
@@ -1155,10 +1155,10 @@ function updateVoices(c, dt, tnow) {
   for (let i = 0; i < 3; i++) { const v = voices[i], s = cand[i]; v.es.bus.gain.setTargetAtTime(s ? settings.othersVol : 0, now, 0.15); if (!s) continue;
     const r = s.r, t = r.tgt, def = CARS[r.car] || CARS[DEFAULT_CAR]; v.es.setCar(def.snd); r.spec = r.spec && r.specId === r.car ? r.spec : carSpec(r.car); r.specId = r.car; setPan(v.pan, r.pos.x, r.pos.y + 0.8, r.pos.z);
     const vx = t.u * Math.sin(t.yaw), vz = t.u * Math.cos(t.yaw), thr = t.br ? 0 : (t.rpm > (r.lastRpm || 0) + 20 ? 0.9 : 0.3); r.lastRpm = t.rpm;
-    v.es.update({ rpm: t.rpm * dopp(r.pos.x, r.pos.z, vx, vz), kmh: Math.abs(t.u) * 3.6, boost: thr, shiftT: 0, lim: false, air: false, kind: 'road', ax: 0, shifts: 0, nitroOn: !!t.nt, gear: t.g, nitro: 0, boostOn: 0 }, r.spec, thr, tnow, 0); }
+    v.es.update({ rpm: t.rpm * dopp(r.pos.x, r.pos.z, vx, vz), kmh: Math.abs(t.u) * 3.6, boost: thr, shiftT: 0, lim: false, air: false, kind: 'road', ax: 0, shifts: 0, gear: t.g }, r.spec, thr, tnow, 0); }
   let best = null, bd = 1e9; for (const T of net.traf) { if (!trafficShown(T)) continue; const p = W.roadAt(T.ds, T.dir * 3.1), d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d < bd) { bd = d; best = { T, p }; } }
   const v = voices[3]; v.es.bus.gain.setTargetAtTime(best && bd < 140 ? 0.8 * settings.othersVol : 0, now, 0.2); if (best && bd < 140) { const { T, p } = best; v.es.setCar({ kind: 'i6', cyl: 4, rough: 0.5 }); setPan(v.pan, p.x, p.y + 0.7, p.z);
-    const spd = T.v * 3.6, vx = p.tx * T.v * T.dir, vz = p.tz * T.v * T.dir; v.es.update({ rpm: (1100 + T.v * 85) * dopp(p.x, p.z, vx, vz), kmh: spd, boost: 0, shiftT: 0, lim: false, air: false, kind: 'road', ax: 0, shifts: 0, nitroOn: false, gear: 3 }, { redline: 6500 }, 0.35, tnow, 0); }
+    const spd = T.v * 3.6, vx = p.tx * T.v * T.dir, vz = p.tz * T.v * T.dir; v.es.update({ rpm: (1100 + T.v * 85) * dopp(p.x, p.z, vx, vz), kmh: spd, boost: 0, shiftT: 0, lim: false, air: false, kind: 'road', ax: 0, shifts: 0, gear: 3 }, { redline: 6500 }, 0.35, tnow, 0); }
 }
 // horn: two slightly detuned square waves through a low-pass
 let horn = null;
@@ -1227,7 +1227,7 @@ function startCamera(c) {
 // ---- a menu, the map or the settings are open: the world cannot pause online, so the car stops itself and holds
 const overlayOpen = () => lobby.isOpen() || menu.isOpen() || mapUI.isOpen() || settingsUI.isOpen() || UI.leaderboardOpen();
 function holdCar(c) {
-  inp.nitro = false; inp.steer = steerRaw = 0; inp.handbrake = Math.abs(c.u) < 4; car.cruise = 0;
+  inp.steer = steerRaw = 0; inp.handbrake = Math.abs(c.u) < 4; car.cruise = 0;
   inp.brake = c.u > 0.6 ? 1 : 0; inp.throttle = c.u < -0.6 ? 1 : 0;      // brake forwards motion; in reverse the throttle is the brake
   if (Math.abs(c.u) <= 0.6) inp.handbrake = true;
 }
@@ -1246,7 +1246,7 @@ function toggleFoot() {
   if (mode !== 'drive' || garage.open || document.body.classList.contains('atstart')) return;
   if (race.id) { UI.toast('You cannot get out during a race', 'blue'); return; }
   if (Math.abs(c.kmh) > 6 || c.air || c.U[1] < 0.8) { UI.toast('Stop the car first', 'blue'); return; }
-  freezeCar(c); releaseKeys(); inp.throttle = inp.brake = inp.steer = steerRaw = 0; inp.nitro = false; car.cruise = 0; engineWas = car.engine; car.engine = false;
+  freezeCar(c); releaseKeys(); inp.throttle = inp.brake = inp.steer = steerRaw = 0; car.cruise = 0; engineWas = car.engine; car.engine = false;
   const name = net.name || 'You';
   if (!me3d || me3d.name !== name) me3d = { name, man: makeCharacter({ paint, merge, tag: nameTag(name) }) };
   const h = hullOf();
@@ -1262,7 +1262,7 @@ function walkFrame(c, dt) {
   const fwd = (down('throttle') || keys.ArrowUp || touch?.gas ? 1 : 0) - (down('brake') || keys.ArrowDown || touch?.brake ? 1 : 0);
   const strafe = (down('right') || keys.ArrowRight ? 1 : 0) - (down('left') || keys.ArrowLeft ? 1 : 0);
   const turn = (touch?.right ? 1 : 0) - (touch?.left ? 1 : 0);
-  footInp = quiet ? { fwd: 0, strafe: 0, turn: 0, run: false } : { fwd, strafe, turn, run: down('nitro') || !!keys.ShiftRight || !!touch?.nitro };
+  footInp = quiet ? { fwd: 0, strafe: 0, turn: 0, run: false } : { fwd, strafe, turn, run: !!(keys.ShiftLeft || keys.ShiftRight) };
   freezeCar(c); walker.update(footInp, dt); walker.camera(camera, footInp, camS.drag, dt);
   updateAudio(c, player.spec, t);
   const how = touch ? 'Tap:' : `[${keyHint('onFoot')}]`;
@@ -1313,7 +1313,7 @@ function frame() {
   waterNormal.offset.set(t * 0.004, t * 0.002); waterU.uTime.value = t; clouds.position.x = (t * 6) % 600;
   if (!canDraw()) return;
   hideFar(performance.now()); promenade.update(camera.position); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
-  fpsAvg += (1 / Math.max(dt, 1e-3) - fpsAvg) * 0.05; if (mode === 'drive') { fxLines.draw(settings.quality === 'low' || !settings.speedLines ? 0 : Math.min(1, Math.max(0, (c.kmh - 160) / 140) + (c.nitroOn ? 0.45 : 0))); updateVoices(c, dt, t); rumble(c, navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null, performance.now()); } dbg.update(performance.now());
+  fpsAvg += (1 / Math.max(dt, 1e-3) - fpsAvg) * 0.05; if (mode === 'drive') { fxLines.draw(settings.quality === 'low' || !settings.speedLines ? 0 : Math.min(1, Math.max(0, (c.kmh - 160) / 140))); updateVoices(c, dt, t); rumble(c, navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null, performance.now()); } dbg.update(performance.now());
   if (settings.showFps && (frameNo = (frameNo + 1) % 20) === 0) setText('fps', Math.round(fpsAvg) + ' FPS');
   if (canDraw()) renderer.render(scene, camera);
   if (ld && (player.body.userData.rig || performance.now() - bootAt > 20000)) { ld.remove(); ld = null; }

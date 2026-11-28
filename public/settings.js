@@ -5,12 +5,12 @@ export const DEFAULTS = {
   quality: 'high', drawDistance: 1, resolution: 1, autoRes: true, shadows: true, grass: true, speedLines: true, showFps: false,
   camDist: 1, camHeight: 1, fov: 0, camShake: 1,
   volume: 0.8, engineVol: 1, othersVol: 1, hornVol: 1, navVoice: true,
-  abs: true, tcs: true, esc: true, countersteer: true, manual: false, tyreHeat: true, launchControl: true, steerSens: 1, mph: false,
+  arcade: true, abs: true, tcs: true, esc: true, countersteer: true, manual: false, tyreHeat: true, launchControl: true, steerSens: 1, mph: false,
   traffic: true, trafficCount: 30, showHitbox: false, damageDrive: true, showHud: true, showMinimap: true, showTeleport: true,
 };
 // action -> [label, default key]
 export const ACTIONS = {
-  throttle: ['Throttle', 'KeyW'], brake: ['Brake / reverse', 'KeyS'], left: ['Steer left', 'KeyA'], right: ['Steer right', 'KeyD'], handbrake: ['Handbrake', 'Space'], nitro: ['Nitro', 'ShiftLeft'],
+  throttle: ['Throttle', 'KeyW'], brake: ['Brake / reverse', 'KeyS'], left: ['Steer left', 'KeyA'], right: ['Steer right', 'KeyD'], handbrake: ['Handbrake', 'Space'],
   engine: ['Engine on / off', 'KeyI'], lights: ['Headlights', 'KeyL'], blinkLeft: ['Left indicator', 'KeyQ'], blinkRight: ['Right indicator', 'KeyE'], hazards: ['Hazard lights', 'KeyN'], leaveRace: ['Leave race', 'KeyX'], interact: ['Open garage / join race', 'Enter'], horn: ['Horn', 'KeyH'],
   parkBrake: ['Parking brake', 'KeyP'], cruise: ['Cruise control', 'KeyK'], gearbox: ['Automatic / manual gearbox', 'KeyG'], shiftUp: ['Gear up', 'KeyF'], shiftDown: ['Gear down', 'KeyZ'],
   abs: ['ABS on / off', 'Digit1'], tcs: ['Traction control (TCS)', 'Digit2'], esc: ['Stability control (ESC)', 'Digit3'], countersteer: ['Steering assist', 'Digit4'],
@@ -50,15 +50,15 @@ const TABS = [
     ['autoRes', 'Lower sharpness automatically when it lags', 'toggle'], ['shadows', 'Shadows', 'toggle'], ['grass', '3D grass', 'toggle'], ['speedLines', 'Speed lines', 'toggle'], ['showFps', 'Show FPS', 'toggle']]],
   ['Camera', [['camDist', 'Distance', 'range', 0.7, 1.8, 0.05], ['camHeight', 'Height', 'range', 0.6, 1.8, 0.05], ['fov', 'Field of view', 'range', -12, 20, 1], ['camShake', 'Shake', 'range', 0, 2, 0.1]]],
   ['Sound', [['volume', 'Master volume', 'range', 0, 1, 0.05], ['engineVol', 'Engine and tyres', 'range', 0, 1.5, 0.05], ['othersVol', 'Other cars', 'range', 0, 1.5, 0.05], ['hornVol', 'Horn', 'range', 0, 1, 0.05], ['navVoice', 'Navigation voice', 'toggle']]],
-  ['Driving', [['abs', 'ABS', 'toggle'], ['tcs', 'Traction control (TCS)', 'toggle'], ['esc', 'Stability control (ESC)', 'toggle'], ['countersteer', 'Steering assist', 'toggle'], ['manual', 'Manual gearbox', 'toggle'], ['launchControl', 'Launch control (manual: brake + throttle)', 'toggle'], ['tyreHeat', 'Tyre temperature', 'toggle'], ['steerSens', 'Steering speed', 'range', 0.5, 1.8, 0.05], ['mph', 'Miles per hour', 'toggle']]],
+  ['Driving', [['arcade', 'Arcade handling', 'toggle'], ['abs', 'ABS', 'toggle'], ['tcs', 'Traction control (TCS)', 'toggle'], ['esc', 'Stability control (ESC)', 'toggle'], ['countersteer', 'Steering assist', 'toggle'], ['manual', 'Manual gearbox', 'toggle'], ['launchControl', 'Launch control (manual: brake + throttle)', 'toggle'], ['tyreHeat', 'Tyre temperature', 'toggle'], ['steerSens', 'Steering speed', 'range', 0.5, 1.8, 0.05], ['mph', 'Miles per hour', 'toggle']]],
   ['Keys', null],
   ['Game', [['traffic', 'Traffic', 'toggle'], ['trafficCount', 'Number of cars', 'range', 0, 48, 1], ['damageDrive', 'Damage affects driving', 'toggle'], ['showHitbox', 'Show collision box', 'toggle'], ['showHud', 'Speedometer and panels', 'toggle'], ['showMinimap', 'Minimap', 'toggle'], ['showTeleport', 'Teleport box', 'toggle']]],
 ];
 // the key help on the start screen, the Esc menu and the map, written from the current bindings
 export function renderKeyHints(keys) {
   const k = a => (keys[a] ? keyName(keys[a]) : '-');
-  const rows = [[k('throttle') + ' ' + k('brake'), 'gas and brake'], [k('left') + ' ' + k('right'), 'steer'], [k('handbrake'), 'handbrake'], [k('nitro'), 'nitro'], [k('interact'), 'garage / race'], [k('onFoot'), 'get out / in'], [k('map'), 'map'], ['Esc', 'menu and settings']];
-  for (const box of document.querySelectorAll('[data-hints]')) { box.textContent = ''; rows.forEach(([key, text], i) => { const b = document.createElement('b'); b.textContent = key; box.append(b, ' ' + text + (i === 3 ? '' : '   ')); if (i === 3) box.appendChild(document.createElement('br')); }); }
+  const rows = [[k('throttle') + ' ' + k('brake'), 'gas and brake'], [k('left') + ' ' + k('right'), 'steer'], [k('handbrake'), 'handbrake'], [k('interact'), 'garage / race'], [k('onFoot'), 'get out / in'], [k('map'), 'map'], ['Esc', 'menu and settings']];
+  for (const box of document.querySelectorAll('[data-hints]')) { box.textContent = ''; rows.forEach(([key, text], i) => { const b = document.createElement('b'); b.textContent = key; box.append(b, ' ' + text + (i === 2 ? '' : '   ')); if (i === 2) box.appendChild(document.createElement('br')); }); }
   for (const el of document.querySelectorAll('[data-mapkey]')) el.textContent = k('map');
 }
 // state: {s, keys}; onChange(name) applies a setting

@@ -51,7 +51,7 @@ export class EngineSound {
   // c: physics car state, S: spec, thr: throttle 0..1, t: time (s), surface: c.kind, slip: tyre squeal level 0..1
   update(c, S, thr, t, squeal) {
     if (!this.profile) return; const AC = this.AC, now = AC.currentTime, n = Math.min(1.1, c.rpm / S.redline), snd = this.profile;
-    const load = Math.min(1, thr * 0.85 + (c.air ? 0 : Math.min(0.25, Math.abs(c.ax) / 40)) + (c.nitroOn ? 0.15 : 0));
+    const load = Math.min(1, thr * 0.85 + (c.air ? 0 : Math.min(0.25, Math.abs(c.ax) / 40)));
     // the engine: the worklet makes the sound, here it only gets revs, load, limiter and pops
     if (this.node) { const P = this.node.parameters; P.get('rpm').setTargetAtTime(Math.max(300, c.rpm), now, 0.02); P.get('load').setTargetAtTime(Math.max(0, load), now, 0.03); P.get('cut').setValueAtTime(c.lim ? 1 : 0, now); P.get('pop').setValueAtTime(this.popT > 0 && thr < 0.1 ? 1 : 0, now); P.get('on').setValueAtTime(1, now); }
     let gain = 0.34 + 0.3 * load + 0.2 * n; if (c.shiftT > 0) gain *= 0.4;

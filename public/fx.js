@@ -177,11 +177,10 @@ export function makeCarFx(fxApi) {
         // brake heat for the glow on the discs
         heat[i] += (inp.brake > 0.1 && c.u > 3 ? (w.front ? 1 : 0.5) * Math.min(1, speed / 25) * inp.brake * 0.35 : -0.12) * dt; heat[i] = Math.max(0, Math.min(1, heat[i]));
       }
-      // exhaust: lift-off backfire (flame + pop), nitro flame / trail
+      // exhaust: lift-off backfire (flame + pop)
       const thr = inp.throttle || 0, hl = (S.wb + 1.7) / 2, ex = [c.cx - c.F[0] * (hl + 0.1) - c.U[0] * 0.25, c.cy - c.F[1] * (hl + 0.1) - c.U[1] * 0.25, c.cz - c.F[2] * (hl + 0.1) - c.U[2] * 0.25];
       if (prevThr.v > 0.6 && thr < 0.1 && c.rpm > 0.55 * S.redline && c.gear > 0 && o.au && S.turbo !== undefined) { const n = 2 + Math.round(Math.random() * 3); for (let k = 0; k < n; k++) fxApi.flame(ex[0] + c.L[0] * (k % 2 ? 0.45 : -0.45), ex[1], ex[2] + c.L[2] * (k % 2 ? 0.45 : -0.45), -c.F[0] * (4 + Math.random() * 3) + cvx * 0.5, 0.3 + Math.random() * 0.5, -c.F[2] * (4 + Math.random() * 3) + cvz * 0.5, 0.22, 0.75, 0.13 + Math.random() * 0.08, 0.9, [1, 0.55 + Math.random() * 0.2, 0.15]); if (o.au.pop) o.au.pop(); }
       prevThr.v += (thr - prevThr.v) * Math.min(1, 12 * dt);
-      if (c.nitroOn) { w_n = (w_n || 0) + 160 * q * dt; while (w_n >= 1) { w_n--; fxApi.flame(ex[0] + c.L[0] * (Math.random() - 0.5) * 0.9, ex[1], ex[2] + c.L[2] * (Math.random() - 0.5) * 0.9, -c.F[0] * (7 + Math.random() * 4) + cvx * 0.6, (Math.random() - 0.3) * 0.5, -c.F[2] * (7 + Math.random() * 4) + cvz * 0.6, 0.24, 0.9, 0.2 + Math.random() * 0.12, 0.85, [0.45, 0.7 + Math.random() * 0.2, 1]); } }
       // sparks while scraping the body
       if (c.scrape > 0.04 && c.hitX !== undefined) fxApi.sparks(c.hitX, c.hitY, c.hitZ, cvx * 0.3, cvz * 0.3, Math.min(10, Math.ceil(c.scrape * 40)), 0.5);
       // brake disc glow + dirt on the paint after soft ground

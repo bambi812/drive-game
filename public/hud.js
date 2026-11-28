@@ -1,4 +1,4 @@
-// hud.js - driver HUD (canvas gauge: tachometer, speed, gear, shift lights, nitro, ABS/TCS), debug / live-tuning panel (from the Esc menu), speed lines.
+// hud.js - driver HUD (canvas gauge: tachometer, speed, gear, shift lights, ABS/TCS), debug / live-tuning panel (from the Esc menu), speed lines.
 const $ = id => document.getElementById(id);
 export function initHud() {
   const cv = $('gauge'), g = cv && cv.getContext('2d'); let mph = localStorage.getItem('units') === 'mph';
@@ -6,7 +6,7 @@ export function initHud() {
   if (cv) cv.addEventListener('click', () => toggleUnits());
   function toggleUnits() { mph = !mph; localStorage.setItem('units', mph ? 'mph' : 'kmh'); }
   const setUnits = v => { mph = !!v; };
-  // dial: a smooth rev arc around a big speed readout, gear in a disc below, thin nitro arc, assist chips on the right
+  // dial: a smooth rev arc around a big speed readout, gear in a disc below, assist chips on the right
   let drawnAt = 0;
   const A0 = Math.PI * 0.76, SW = Math.PI * 1.48, CX = 180, CY = 124, R = 100;
   const FONT = '"Bahnschrift","DIN Alternate","Segoe UI",system-ui,sans-serif';
@@ -24,9 +24,6 @@ export function initHud() {
     text(mph ? 'mph' : 'km/h', CX, CY + 30, 13, '#9aa7b8');
     const gear = c.gear < 0 ? 'R' : (Math.abs(c.u) < 0.4 && c.gear === 1 && flags.thr < 0.05 ? 'N' : String(c.gear));
     g.fillStyle = flash ? '#ff4d5e' : '#c6ff3d'; g.beginPath(); g.arc(CX, 196, 23, 0, 7); g.fill(); text(gear, CX, 198, 28, '#0b0f14');
-    const nf = Math.max(0, Math.min(1, c.nitro / 100)), na = Math.PI * 0.80, nb = Math.PI * 1.40;
-    arc(R + 21, na, nb, 6, 'rgba(255,255,255,.14)'); if (nf > 0.01) arc(R + 21, na, na + (nb - na) * nf, 6, c.nitroOn ? '#e0faff' : '#5ad1ff');
-    text('NITRO', 54, 208, 11, '#a9e4ff');
     if (flags.boost > 0.05) { arc(R + 21, Math.PI * 1.60, Math.PI * (1.60 + 0.28 * flags.boost), 4, '#ff8a3d'); text('BOOST', 308, 46, 11, '#ff8a3d'); }
     const chip = (label, y, on, hot) => { g.fillStyle = hot && on ? '#ff8a3d' : on ? 'rgba(11,15,20,.80)' : 'rgba(11,15,20,.45)'; g.beginPath(); if (g.roundRect) g.roundRect(305, y, 46, 18, 9); else g.rect(305, y, 46, 18); g.fill(); text(label, 328, y + 10, 11, !on ? 'rgba(255,255,255,.30)' : hot ? '#0b0f14' : '#ffffff'); };
     chip('ABS', 160, flags.abs, c.absOn); chip('TCS', 182, flags.tcs, c.tcsOn); chip('ESC', 204, flags.esc, c.escOn);
