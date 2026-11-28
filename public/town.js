@@ -812,7 +812,7 @@ export function buildTown(c) {
       for (let k = -4; k <= 4; k += 1.6) stripes.push({ x: p.x + ux * 10 - uz * k, y: W.terrainH(p.x + ux * 10, p.z + uz * 10) + 0.2, z: p.z + uz * 10 + ux * k, ry: Math.atan2(-uz, ux) });
       const lx = p.x + ux * 12 - uz * 7.4, lz = p.z + uz * 12 + ux * 7.4; lights.push({ x: lx, y: W.terrainH(lx, lz), z: lz, ry: Math.atan2(ux, uz) }); }
   }
-  lights.forEach(l => c.solidAdd(l.x, l.z, 0.15));
+  lights.length = 0;
 
   // ---------------------------------------------------------------- the open road: something to look at between the districts
   const ADS = [['TURBO COLA', 'ICE COLD', '#c4161c', '#ffffff'], ['SUNSET MOTEL', 'ROOMS FREE', '#161a3a', '#ffd23f'], ['DRIVE OIL', 'NEXT EXIT', '#d92d27', '#ffffff'], ['PALM ISLAND', 'COME AS YOU ARE', '#0f7f8c', '#ffffff'],

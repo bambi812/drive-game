@@ -16,6 +16,7 @@ import { createWalker, makeCharacter } from './walker.js';
 import { makeTrafficTypes } from './traffic-models.js';
 import { createRealTraffic } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
+import { buildSignals } from './signals-view.js';
 import { EngineSound } from './engine-sound.js';
 import { initHud, initDebug, speedLines } from './hud.js';
 import { createFx, makeCarFx } from './fx.js';
@@ -329,6 +330,7 @@ const solidBox = (cx, cz, hw, hd) => { const o = { x: cx, z: cz, r: 0, hw, hd };
 const lampGeo = merge([paint(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 6).translate(0, 4.25, 0), '#59616b'), paint(new THREE.BoxGeometry(2.2, 0.12, 0.12).translate(1, 8.45, 0), '#59616b'), paint(new THREE.BoxGeometry(0.7, 0.18, 0.4).translate(2, 8.35, 0), '#fff3b0')]).scale(0.8, 0.8, 0.8);
 const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
 townTaken = town.taken;
+const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
 const cityLots = town.lots;
 {
@@ -920,29 +922,31 @@ function netFrame(dt, c) {
   // traffic: advance server positions by their speed, ease the shown value toward it
   for (const k of trafTypes) k.n = 0;
   realTraffic.begin(); const nearR = 230 * settings.drawDistance;
+  signals.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, now);
   for (const T of net.traf) {
     if (!trafficShown(T)) { T.ds = T.s; T.quiet = undefined; continue; }
     const age = Math.min(0.3, (now - T.t) / 1000), tgt = T.s + T.dir * T.v * age; T.ds += wrapS(tgt - T.ds) * (1 - Math.exp(-14 * dt)); T.ds = (T.ds + W.ROAD_LEN) % W.ROAD_LEN;
     const p = W.roadAt(T.ds, T.dir * 3.1), yawT = Math.atan2(p.tx, p.tz) + (T.dir < 0 ? Math.PI : 0); T.spin = ((T.spin || 0) + T.v * dt / 0.33) % (Math.PI * 2);
     if (T.quiet === undefined || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 220) { const dens = densityAt(p.x, p.z, 'highway'); T.quiet = ((T.i * 17) % 48) / 48 > Math.max(0.2, Math.min(1, dens / 8)); }
     if (T.quiet) continue;
-    drawTrafficCar(T.i | 0, p.x, p.y, p.z, yawT, T.color, T.type | 0, T.spin, nearR);
+    const slope = (W.roadAt(T.ds + T.dir * 2, T.dir * 3.1).y - W.roadAt(T.ds - T.dir * 2, T.dir * 3.1).y) / 4;
+    drawTrafficCar(T.i | 0, p.x, p.y, p.z, yawT, T.color, T.type | 0, T.spin, nearR, -Math.atan(slope));
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) { const sg = T.dir; hitCar(c, player.spec, p.x, p.z, Math.atan2(p.tx, p.tz) + (sg < 0 ? Math.PI : 0), p.tx * T.v * sg, p.tz * T.v * sg, 1400); }
   }
   // cars on all the other roads
-  if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 100000, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
+  if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 86400, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);
-    drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR);
+    drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR, -Math.atan(p.slope));
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 1400);
   });
   realTraffic.end();
   for (const k of trafTypes) { k.body.count = k.lights.count = k.n; k.body.instanceMatrix.needsUpdate = k.lights.instanceMatrix.needsUpdate = true; if (k.body.instanceColor) k.body.instanceColor.needsUpdate = true; }
 }
 // one traffic car: near, a real car model (the same one for this car on every client); far, or while it downloads, the simple shape
-function drawTrafficCar(i, x, y, z, yaw, color, type, spin, nearR) {
-  if (Math.hypot(x - camera.position.x, z - camera.position.z) < nearR && realTraffic.add(realTraffic.modelFor(i), x, y, z, yaw, TCOL[color % 8], spin)) return;
+function drawTrafficCar(i, x, y, z, yaw, color, type, spin, nearR, pitch = 0) {
+  if (Math.hypot(x - camera.position.x, z - camera.position.z) < nearR && realTraffic.add(realTraffic.modelFor(i), x, y, z, yaw, TCOL[color % 8], spin, pitch)) return;
   const k = trafTypes[type] || trafTypes[0]; if (k.n >= 128) return;
-  dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+  dummy.position.set(x, y, z); dummy.rotation.set(pitch, yaw, 0, 'YXZ'); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); dummy.rotation.set(0, 0, 0, 'XYZ');
   k.body.setMatrixAt(k.n, dummy.matrix); k.body.setColorAt(k.n, trafCol.setHex(TCOL[color % 8])); k.lights.setMatrixAt(k.n, dummy.matrix); k.n++;
 }
 // optional wireframe of the collision hull (Settings > Game)

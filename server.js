@@ -199,7 +199,7 @@ setInterval(() => {
     if (!w.players.size) continue;
     const obstacles = []; for (const p of w.players.values()) { if (p.road) obstacles.push({ s: p.road.s, lat: p.road.lat, vs: p.road.vs });
       if (p.foot) { const q = roadQuery(p.foot[0], p.foot[2], 8); if (q.d !== Infinity) obstacles.push({ s: q.s, lat: q.lat, vs: 0 }); } }      // traffic stops for someone on foot
-    w.traffic.step(0.05, obstacles);
+    w.traffic.step(0.05, obstacles, (Date.now() / 1000) % 86400);
     const ps = []; for (const p of w.players.values()) if (p.st) { const s = p.st; ps.push([p.id, +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), +s.yaw.toFixed(3), +s.u.toFixed(2), +s.v.toFixed(2), +s.r.toFixed(3), +s.p.toFixed(3), +s.rl.toFixed(3), s.rpm | 0, s.g | 0, +s.sw.toFixed(2), s.br | 0, s.nt | 0, p.foot || 0]); }
     io.to(w.id).volatile.emit('snap', { t: Date.now(), p: ps, tr: w.traffic.snapshot() });
   }

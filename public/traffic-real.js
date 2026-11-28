@@ -94,7 +94,7 @@ function build(gltfScene, def, envTex) {
 
 export function createRealTraffic({ scene, loader, envTex }) {
   const models = TRAFFIC_MODELS.map(def => ({ def, state: 0, built: null }));    // state 0 = not asked, 1 = loading, 2 = ready, 3 = failed
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _c = new THREE.Color(), UPV = new THREE.Vector3(0, 1, 0);
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _flip = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   function ensure(k) {
     const M = models[k]; if (M.state) return M.state === 2;
     M.state = 1; loader.load(`models/traffic/${M.def.id}.glb`, g => { try { M.built = build(g.scene, M.def, envTex); for (const x of M.built.meshes) scene.add(x.im); M.state = 2; } catch (e) { console.warn('traffic model failed', M.def.id, e); M.state = 3; } }, undefined, () => { M.state = 3; });
@@ -104,9 +104,10 @@ export function createRealTraffic({ scene, loader, envTex }) {
     count: TRAFFIC_MODELS.length, modelFor,
     begin() { for (const M of models) if (M.built) M.built.n = 0; },
     // draw one car: returns false if its model is not ready yet (the caller draws the simple shape instead)
-    add(k, x, y, z, yaw, colorHex, spinAngle) {
+    add(k, x, y, z, yaw, colorHex, spinAngle, pitch = 0) {
       const M = models[k]; if (!ensure(k)) return false; const B = M.built; if (B.n >= CAP) return false;
-      _p.set(x, y, z); _q.setFromAxisAngle(UPV, yaw + M.def.yaw); _m.compose(_p, _q, _s); _c.setHex(colorHex);
+      _p.set(x, y, z); _q.setFromEuler(_e.set(pitch, yaw, 0)).multiply(_flip.setFromAxisAngle(UPV, M.def.yaw));      // the nose follows the road up and down
+      _m.compose(_p, _q, _s); _c.setHex(colorHex);
       for (const x2 of B.meshes) { x2.im.setMatrixAt(B.n, _m); x2.spin.array[B.n] = spinAngle; if (x2.paint) x2.im.setColorAt(B.n, _c); }
       B.n++; return true;
     },

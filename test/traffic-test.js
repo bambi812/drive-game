@@ -1,7 +1,9 @@
 // Side-road traffic: busy in town, sparse in the mountains, on the road, and no two cars on top of each other.
 // Run: node test/traffic-test.js
 import * as W from '../public/world.js';
-import { createLocalTraffic } from '../public/local-traffic.js';
+import { createLocalTraffic, along } from '../public/local-traffic.js';
+import { SIGNALS, stateOf, CYCLE } from '../public/signals.js';
+import { Traffic, MAIN_LIGHTS } from '../traffic.js';
 let fail = 0; const ck = (ok, msg) => { console.log((ok ? '  ok   ' : '  FAIL ') + msg); if (!ok) fail++; };
 
 const T = createLocalTraffic(), far = { x: 1e7, z: 1e7 };
@@ -13,8 +15,19 @@ ck(peaks.length <= city.length / 4 && high.length <= city.length / 4, `mountains
 ck(none.length === 0, 'traffic amount 0 shows nothing');
 ck(around(30, -330).length === city.length, 'same time gives the same cars');
 ck(city.concat(shops, peaks).every(p => W.sideQuery(p.x, p.z, 8).d <= 4), 'every car is on a road');
-let close = 0; for (const lane of T.lanes) { const pos = lane.cars.map(c => c.o).sort((a, b) => a - b); for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] < 6) close++; }
-ck(close === 0, 'cars on the same road keep their distance');
+let close = 0; for (const lane of T.lanes) for (let t = 0; t < 120; t += 7) { const pos = lane.cars.map(c => { const o = {}; T.where(lane, c, t); along(lane.T, (((t - c.o) % lane.T.total) + lane.T.total) % lane.T.total, o); return o.q; }).sort((a, b) => a - b); for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] < 4.5) close++; }
+ck(close === 0, `cars on the same road keep their distance (${close} bunched)`);
+// traffic lights
+ck(SIGNALS.length >= 12, `${SIGNALS.length} signalled junctions in town, ${MAIN_LIGHTS} of them on the main road`);
+ck(SIGNALS.every(s => [0, 5, 13, 19].every(t => !(stateOf(s, 0, t) === 'green' && stateOf(s, 1, t) === 'green'))), 'the two directions are never green together');
+let stopped = 0, ran = 0, passes = 0;
+for (const lane of T.lanes) { if (!lane.stops.length) continue; const c = lane.cars[0], o = {}; let prev = null;
+  for (let t = c.o; t < c.o + lane.T.total * 2; t += 0.2) { along(lane.T, (t - c.o) % lane.T.total, o);
+    if (prev !== null) for (const st of lane.stops) if (prev <= st.q + 1.5 && o.q > st.q + 1.5) { passes++; if (stateOf(st.sig, st.group, t) === 'red') ran++; }
+    if (o.v === 0) stopped++; prev = o.q; } }
+ck(passes > 50 && ran === 0 && stopped > 0, `side-road cars stop at red lights (${ran} of ${passes} passes ran a red, over two laps)`);
+{ const city = new Traffic(48), t0 = 1000; let red = 0, through = 0; for (let i = 0; i < 4000; i++) { const before = city.cars.map(c => c.s); city.step(0.05, [], t0 + i * 0.05); void before; if (i % 20 === 0) red += city.cars.filter(c => c.v < 0.3).length; through += 0; }
+  ck(red > 0, `main-road cars stop for the lights too (${red} standing samples)`); }
 // a car stops for a player standing in front of it
 let first = null; T.update(1000, 0.016, { x: 30, z: -330 }, far, 200, 1, (c, p) => { first ||= { c, x: p.x, z: p.z, fx: p.fx, fz: p.fz }; });
 const me = { x: first.x + first.fx * 7, z: first.z + first.fz * 7 }; let moved = null;
