@@ -105,6 +105,25 @@ function palmGeo() {
   }
   return b.build();
 }
+// ---- more kinds, so that a street does not look like one tree stamped over and over
+function cypressGeo() { const b = builder(), r = rng(41); trunk(b, 0.14, 0.26, 2, '#5c4230', 6); crown(b, r, { cy: 4.9, rx: 0.95, ry: 3.9, n: 62, size: 1.35, dark: '#1d3d22', light: '#557f3c' }); crown(b, r, { cy: 8.4, rx: 0.5, ry: 1.3, n: 14, size: 0.8, dark: '#24462a', light: '#5f8a42' }); return b.build(); }
+function oliveGeo() {
+  const b = builder(), r = rng(43); trunk(b, 0.3, 0.55, 2.2, '#7d7264', 6);
+  for (const [rx, rz] of [[0.75, 0.2], [-0.7, 0.35]]) b.solid(new THREE.CylinderGeometry(0.1, 0.2, 2, 5).translate(0, 1, 0).rotateZ(-rx * 0.8).rotateX(rz * 0.8).translate(0, 1.9, 0), () => ['#6f6456', 1]);
+  crown(b, r, { cx: -1.1, cy: 3.9, rx: 1.9, ry: 1.3, n: 30, size: 1.3, dark: '#5f7350', light: '#c0cfa4' }); crown(b, r, { cx: 1.2, cy: 3.6, cz: 0.5, rx: 1.7, ry: 1.2, n: 26, size: 1.3, dark: '#5f7350', light: '#c0cfa4' });
+  return b.build();
+}
+function ficusGeo() { const b = builder(), r = rng(47); trunk(b, 0.34, 0.6, 3.4, '#8a8078', 8); crown(b, r, { cy: 5.1, rx: 2.9, ry: 2.7, n: 82, size: 1.55, dark: '#123c1c', light: '#4c8c38' }); return b.build(); }
+function spreadGeo(seed, dark, light) {                // a wide flat crown on a forked trunk: jacaranda, poinciana
+  const b = builder(), r = rng(seed); trunk(b, 0.22, 0.44, 3.3, '#6a5444');
+  for (const [rx, rz] of [[0.9, 0.2], [-0.85, -0.25], [0.05, 0.9], [0.1, -0.8]]) b.solid(new THREE.CylinderGeometry(0.06, 0.14, 2.8, 5).translate(0, 1.4, 0).rotateZ(-rx * 0.9).rotateX(rz * 0.9).translate(0, 2.7, 0), () => ['#5a4534', 1]);
+  crown(b, r, { cy: 5.1, rx: 3.7, ry: 1.5, n: 56, size: 1.9, dark, light }); crown(b, r, { cx: 0.9, cy: 6.0, cz: -0.5, rx: 1.9, ry: 0.9, n: 18, size: 1.4, dark, light });
+  return b.build();
+}
+function hedgeGeo() { const b = builder(), r = rng(53); crown(b, r, { cy: 0.62, rx: 0.78, ry: 0.72, n: 46, size: 0.5, dark: '#1f471f', light: '#639a42' }); return b.build(); }
+function bougainGeo() { const b = builder(), r = rng(59); crown(b, r, { cy: 0.7, rx: 1.0, ry: 0.85, n: 24, size: 0.85, dark: '#2f6224', light: '#6fa843' }); crown(b, r, { cx: 0.25, cy: 1.05, cz: 0.15, rx: 0.85, ry: 0.6, n: 18, size: 0.6, dark: '#a8105c', light: '#ff5fae' }); return b.build(); }
+function sageGeo() { const b = builder(), r = rng(61); for (const [cx, cz, h] of [[-0.45, 0, 0.8], [0.35, 0.3, 1.0], [0.15, -0.4, 0.7]]) crown(b, r, { cx, cy: h * 0.65, cz, rx: 0.42, ry: h * 0.7, n: 14, size: 0.6, dark: '#5a7260', light: '#b7c9ae' }); return b.build(); }
+
 // three crossed vertical cards, 1 m wide and 1 m tall, normals up so they light like the ground
 function tuftGeo(bottom, top, cards = 3) {
   const b = builder(), up = V(0, 1, 0);
@@ -125,6 +144,9 @@ export function makeFoliage() {
   const blossoms = foliageMaterial(blossomTex(), 0.36);
   return {
     sakura: { geo: sakuraGeo(), mat: blossoms },
+    cypress: { geo: cypressGeo(), mat: leaves }, olive: { geo: oliveGeo(), mat: leaves }, ficus: { geo: ficusGeo(), mat: leaves },
+    jacaranda: { geo: spreadGeo(67, '#7059c4', '#cdbcff'), mat: blossoms }, flame: { geo: spreadGeo(71, '#b02a14', '#ff8f35'), mat: leaves },
+    hedge: { geo: hedgeGeo(), mat: leaves }, bougain: { geo: bougainGeo(), mat: leaves }, sage: { geo: sageGeo(), mat: leaves },
     broad: { geo: broadGeo(), mat: leaves }, bush: { geo: bushGeo(), mat: leaves }, pine: { geo: pineGeo(), mat: needles }, palm: { geo: palmGeo(), mat: fronds },
     grass: { geo: tuftGeo('#7fa845', '#d2ec86'), mat: grass }, dune: { geo: tuftGeo('#8f9a52', '#d9d58e'), mat: grass }, flowers: { geo: tuftGeo('#5f8a36', '#ffffff'), mat: flowers },
     wheat: { geo: tuftGeo('#a8842f', '#f0d478', 2), mat: wheat }, crop: { geo: tuftGeo('#3f7a2c', '#97cf55', 2), mat: grass }, lavender: { geo: tuftGeo('#5d6f4a', '#a98ad8', 2), mat: wheat }, rape: { geo: tuftGeo('#5f8f2c', '#f2dc3a', 2), mat: wheat },

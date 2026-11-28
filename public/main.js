@@ -20,6 +20,7 @@ import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
 import { createBreakables } from './breakables.js';
 import { createWrecks } from './wrecks.js';
+import { buildFrontage } from './frontage.js';
 import { buildStreets } from './streets.js';
 import { createPavements } from './pavements.js';
 import { createInteriors } from './interiors.js';
@@ -292,7 +293,24 @@ const dummy = new THREE.Object3D();
 const lod = createLod();
 let lodInfo = null;                      // geometry -> {cls, impostor}; filled once the foliage exists
 const breakables = createBreakables({ scene, solids: { get: k => solids.get(k) }, sKey: (a, b) => sKey(a, b), ground: (x, z) => pavements.heightAt(x, z) ?? probeGround(x, z).y });
-function instances(geo, mat, list, { cast = true, receive = false, lod: cls0 } = {}) { // list of {x,y,z,ry,sx,sy,sz,c,rx,rz}; big lists are split into 300 m cells so frustum culling works
+// wherever a plain tree or bush is planted, one of several kinds grows: mostly one kind to a street, a few others
+// between; the flowering ones only in town
+function mixPlants(kind, list, opts) {
+  const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const town = kind === 'broad' ? ['broad', 'ficus', 'jacaranda', 'broad', 'flame', 'cypress', 'olive', 'ficus'] : ['bush', 'hedge', 'bougain', 'sage', 'hedge', 'bush'];
+  const wild = kind === 'broad' ? ['broad', 'broad', 'broad', 'olive', 'cypress', 'ficus'] : ['bush', 'bush', 'sage'];
+  const groups = new Map();
+  for (const o of list) {
+    const set = W.districtAt(o.x, o.z, 1.05) ? town : wild, own = hash(o.x, o.z);
+    const k = set[Math.floor((own < 0.72 ? hash(Math.floor(o.x / 90), Math.floor(o.z / 90)) : hash(o.z, o.x)) * set.length)];
+    let g = groups.get(k); if (!g) groups.set(k, g = []);
+    g.push(k === 'jacaranda' || k === 'flame' || k === 'bougain' ? { ...o, c: 0xffffff } : o);
+  }
+  let first = null; for (const [k, g] of groups) first = instances(FOL[k].geo, FOL[k].mat, g, { ...opts, mixed: true }) || first;
+  return first;
+}
+function instances(geo, mat, list, { cast = true, receive = false, lod: cls0, mixed = false } = {}) {
+  if (!mixed && (geo === FOL.broad.geo || geo === FOL.bush.geo)) return mixPlants(geo === FOL.broad.geo ? 'broad' : 'bush', list, { cast, receive, lod: cls0 }); // list of {x,y,z,ry,sx,sy,sz,c,rx,rz}; big lists are split into 300 m cells so frustum culling works
   if (!list.length) return null; const cells = new Map(), info = lodInfo?.get(geo), cls = cls0 || info?.cls || 'static', imp = info?.impostor;
   const cell = imp ? 340 : info?.cls === 'small' ? 420 : 480; if (list.length > (info ? 60 : 300)) for (const o of list) { const k = Math.floor(o.x / cell) * 4096 + Math.floor(o.z / cell); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o); } else cells.set(0, list);
   let first = null, cc = new THREE.Color();
@@ -313,7 +331,7 @@ function instances(geo, mat, list, { cast = true, receive = false, lod: cls0 } =
 const stdV = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
 const stdVflat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 const FOL = makeFoliage();
-lodInfo = new Map([...['pine', 'broad', 'palm', 'sakura'].map(k => [FOL[k].geo, { cls: 'near', impostor: makeImpostor(renderer, FOL[k].geo, FOL[k].mat) }]), [FOL.bush.geo, { cls: 'mid' }], ...['grass', 'flowers', 'dune', 'wheat', 'crop', 'lavender', 'rape'].map(k => [FOL[k].geo, { cls: 'small' }])]);
+lodInfo = new Map([...['pine', 'broad', 'palm', 'sakura', 'cypress', 'olive', 'ficus', 'jacaranda', 'flame'].map(k => [FOL[k].geo, { cls: 'near', impostor: makeImpostor(renderer, FOL[k].geo, FOL[k].mat) }]), ...['bush', 'hedge', 'bougain', 'sage'].map(k => [FOL[k].geo, { cls: 'mid' }]), ...['grass', 'flowers', 'dune', 'wheat', 'crop', 'lavender', 'rape'].map(k => [FOL[k].geo, { cls: 'small' }])]);
 const dsMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
 // box with UVs scaled to metres (texture tile = 1/s metres); faces: 0 +x,1 -x,2 +y,3 -y,4 +z,5 -z
 function boxFaces(w, h, d, faces, s = 0.25, color = '#fff') {
@@ -377,6 +395,7 @@ const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, tr
 { const slabs = pavements.level(town.fronts), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
   for (const q of slabs) { const o = pos.length / 3; for (const [x, y, z] of q) { pos.push(x, y, z); uv.push(x / 2.4, z / 2.4); } idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, pavements.material); m.receiveShadow = true; scene.add(m); }
+buildFrontage({ merge, paint, instances, stdV, solidAdd, fronts: town.fronts });
 const interiors = createInteriors({ scene, template: promenade.template, fronts: town.fronts });
 const cityLots = town.lots;
 {
