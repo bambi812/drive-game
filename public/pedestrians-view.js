@@ -3,6 +3,7 @@
 // holding a phone, talking with their hands, hands at rest.
 import * as THREE from 'three';
 import { personParts, HIP, THIGH, UPPER, LEG_X, ARM_X, ARM_Y } from './people.js';
+import { BODY, FAST, touches, launch, advance } from './knockdown.js';
 
 const LOOKS = [
   { shirt: '#2f6fd0', pants: '#262d3a' },
@@ -17,7 +18,8 @@ const LOOKS = [
 ];
 const NEAR = 5, NEAR_RANGE = 30, FAR = 18;                    // detailed bodies per outfit and how close; light ones per outfit
 
-export function createPedestrianView({ scene, merge, paint, material, peds }) {
+// ground(x, z) = floor height there; wall(x, z, y) = something solid there
+export function createPedestrianView({ scene, merge, paint, material, peds, ground, wall }) {
   const instanced = (parts, n, cast = false) => { const m = new THREE.InstancedMesh(merge(parts.map(g => g.clone())), material, n); m.count = 0; m.frustumCulled = false; m.castShadow = cast; scene.add(m); return m; };
   const cyl = (r1, r2, h, y, col) => paint(new THREE.CylinderGeometry(r1, r2, h, 6).translate(0, y, 0), col);
   const sets = LOOKS.map(look => {
@@ -32,13 +34,36 @@ export function createPedestrianView({ scene, merge, paint, material, peds }) {
   const phone = instanced([paint(new THREE.BoxGeometry(0.075, 0.14, 0.014), '#17181b')], 24);
   const o = {}, list = [], memo = new WeakMap();
   const root = new THREE.Matrix4(), part = new THREE.Matrix4(), limb = new THREE.Matrix4(), tmp = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const tipQ = new THREE.Quaternion(), axis = new THREE.Vector3(), hip = new THREE.Vector3();
+  const bodies = [], fallen = new Set();           // bodies: people standing near the player [x, y, z], for someone on foot to bump into
   const joint = (out, parent, x, y, z, rx, rz = 0) => { out.makeTranslation(x, y, z); if (rz) out.multiply(tmp.makeRotationZ(rz)); out.multiply(tmp.makeRotationX(rx)); return out.premultiply(parent); };
 
   return {
-    // t = shared time (s); cam = camera position; me = {x, z, speed} of the player
-    update(t, dt, cam, me, range) {
-      list.length = 0;
-      for (const p of peds.near(cam.x, cam.z, range)) { peds.where(p, t, o); const d = (o.x - cam.x) ** 2 + (o.z - cam.z) ** 2; if (d < range * range) list.push([d, p]); }
+    bodies,
+    // t = shared time (s); cam = camera position; cars = [{x, y, z, yaw, hl, hw, vx, vz, mine, hit(speed), block(x, z)}]
+    update(t, dt, cam, cars, me, range) {
+      list.length = 0; bodies.length = 0;
+      // the knocked-down fly, lie, get up and walk back
+      for (const p of fallen) {
+        const m = memo.get(p); peds.where(p, t, o);
+        if (!advance(m.fall, Math.min(dt, 0.05), ground, wall, o.x, o.z)) { m.fall = null; fallen.delete(p); }
+      }
+      for (const p of peds.near(cam.x, cam.z, range)) {
+        peds.where(p, t, o); let m = memo.get(p);
+        if (!m) memo.set(p, m = { yaw: Math.atan2(o.fx, o.fz), fall: null });
+        const f = m.fall, x = f ? f.x : o.x, y = f ? f.y : o.y, z = f ? f.z : o.z, d = (x - cam.x) ** 2 + (z - cam.z) ** 2;
+        if (d >= range * range) continue;
+        list.push([d, p]);
+        if (f && f.phase !== 'back') continue;
+        for (const c of cars) {
+          if (!touches(c, x, y, z)) continue;
+          const speed = Math.hypot(c.vx, c.vz);
+          if (speed > FAST) { m.fall = launch(c, x, y, z); fallen.add(p); c.hit?.(speed); }
+          else c.block?.(x, z, BODY);
+          break;
+        }
+        if (!m.fall && Math.abs(x - me.x) < 4 && Math.abs(z - me.z) < 4) bodies.push([x, y, z]);
+      }
       list.sort((a, b) => a[0] - b[0]);
       for (const s of sets) s.n = s.f = 0;
       let phones = 0;
@@ -46,32 +71,39 @@ export function createPedestrianView({ scene, merge, paint, material, peds }) {
         const set = sets[p.look % sets.length], close = d2 < NEAR_RANGE * NEAR_RANGE && set.n < NEAR;
         if (!close && set.f >= FAR) continue;
         peds.where(p, t, o);
-        let m = memo.get(p); const want = Math.atan2(o.fx, o.fz);
-        if (!m) memo.set(p, m = { yaw: want, x: 0, z: 0 });
+        const m = memo.get(p), fall = m.fall, down = fall && fall.phase !== 'back';
+        if (fall) { o.x = fall.x; o.y = fall.y; o.z = fall.z; o.doing = fall.phase === 'back' ? 'walk' : fall.phase; o.v = fall.phase === 'back' ? 1.4 : 0; o.step = fall.phase === 'back' ? t * 1.4 : 0; o.fx = fall.dirx; o.fz = fall.dirz; }
+        const want = down ? m.yaw : Math.atan2(o.fx, o.fz);
         m.yaw += Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw)) * Math.min(1, dt * 6);          // people turn, they do not snap round
-        // step out of the way of a car that is coming too close
-        const dx = o.x - me.x, dz = o.z - me.z, gap = Math.hypot(dx, dz), danger = gap < 3.4 && Math.abs(me.speed) > 1.5;
-        if (danger || m.x || m.z) { const k = Math.min(1, dt * (danger ? 9 : 1.2)), tx = danger ? (dx / (gap || 1)) * (3.4 - gap) : 0, tz = danger ? (dz / (gap || 1)) * (3.4 - gap) : 0; m.x += (tx - m.x) * k; m.z += (tz - m.z) * k; o.x += m.x; o.z += m.z; }
         const run = o.doing === 'run', walking = o.v > 0.05, ph = (o.step / (run ? 2.2 : 1.35)) * Math.PI * 2 + p.phase, swing = walking ? Math.sin(ph) : 0;
+        const air = down && fall.phase === 'air', lying = down && fall.phase === 'down', flail = air ? Math.sin(t * 17 + p.phase) : 0;
         const bob = walking ? Math.abs(Math.cos(ph)) * (run ? 0.09 : 0.035) : Math.sin(t * 1.7 + p.phase) * 0.004;
-        q.setFromAxisAngle(up, m.yaw + (walking ? 0 : Math.sin(t * 0.43 + p.phase * 3) * 0.16)); pos.set(o.x, o.y, o.z); size.setScalar(p.height); root.compose(pos, q, size);
+        q.setFromAxisAngle(up, m.yaw + (walking ? 0 : Math.sin(t * 0.43 + p.phase * 3) * 0.16)); pos.set(o.x, o.y, o.z); size.setScalar(p.height);
+        if (down) {          // tip over about the hips, towards where the car sent them
+          axis.set(fall.dirz, 0, -fall.dirx).normalize(); tipQ.setFromAxisAngle(axis, fall.tip); q.premultiply(tipQ);
+          hip.set(0, 0.8 * p.height, 0).applyQuaternion(q); pos.set(o.x - hip.x, o.y + fall.lift - hip.y, o.z - hip.z);
+        }
+        root.compose(pos, q, size);
         const reach = run ? 0.8 : 0.5;
         if (!close) {
           const i = set.f++;
           set.far.setMatrixAt(i, joint(part, root, 0, HIP + bob, 0, run ? 0.16 : 0));
-          for (let k = 0; k < 2; k++) set.farLeg.setMatrixAt(i * 2 + k, joint(part, root, (k ? 1 : -1) * LEG_X, HIP + bob, 0, -swing * (k ? 1 : -1) * reach));
+          for (let k = 0; k < 2; k++) set.farLeg.setMatrixAt(i * 2 + k, joint(part, root, (k ? 1 : -1) * LEG_X, HIP + bob, 0, air ? flail * (k ? 1 : -1) * 0.9 : -swing * (k ? 1 : -1) * reach));
           continue;
         }
         const i = set.n++;
         set.body.setMatrixAt(i, joint(part, root, 0, HIP + bob, 0, run ? 0.16 : o.doing === 'phone' ? 0.07 : 0));
         for (let k = 0; k < 2; k++) {
-          const side = k ? 1 : -1, leg = swing * side * reach, knee = walking ? Math.max(0, Math.cos(ph) * side) * (run ? 1.7 : 0.9) + 0.03 : 0.02, n = i * 2 + k;
+          const side = k ? 1 : -1, leg = air ? flail * side * 0.9 : lying ? 0.12 + side * 0.18 : swing * side * reach, knee = air ? 0.6 + flail * side * 0.4 : lying ? (k ? 0.7 : 0.15) : walking ? Math.max(0, Math.cos(ph) * side) * (run ? 1.7 : 0.9) + 0.03 : 0.02, n = i * 2 + k;
           set.thigh.setMatrixAt(n, joint(part, root, side * LEG_X, HIP + bob, 0, -leg));
           set.shin.setMatrixAt(n, joint(limb, part, 0, -THIGH, 0, knee));
           // arm and elbow angles by what they are doing
           let arm = leg * (run ? 1.1 : 0.75), elbow = -0.2 - (walking ? Math.max(0, -swing * side) * 0.35 : 0), out = 0.09;
           const holding = o.doing === 'phone' && k === 1;
-          if (run) elbow = -1.5;
+          if (air) { arm = -1.9 + flail * side * 0.9; elbow = -0.5; out = 0.7; }
+          else if (lying) { arm = -0.3; elbow = -0.5; out = 1.15 - k * 0.5; }
+          else if (down) { arm = -0.9 * Math.sin(fall.tip); elbow = -0.6; out = 0.25; }          // pushing up off the ground
+          else if (run) elbow = -1.5;
           else if (holding) { arm = -0.35; elbow = -1.65; out = 0.03; }
           else if (o.doing === 'chat' && k === ((p.look >> 1) & 1)) { const g = Math.max(0, Math.sin(t * 1.3 + p.phase * 2)); arm = -0.15 - g * 0.3; elbow = -0.4 - g * (1.1 + Math.sin(t * 5 + p.phase) * 0.2); }
           set.upperArm.setMatrixAt(n, joint(part, root, side * ARM_X, HIP + ARM_Y + bob, 0, arm, side * out));

@@ -346,7 +346,18 @@ const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxF
 townTaken = town.taken; addPlaces(town.civic);
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
 const localTraffic = createLocalTraffic();     /* before the people and the streets: they need the bus stops */
-const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS, localTraffic.busStops) });
+const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS, localTraffic.busStops),
+  ground: (x, z) => pavements.heightAt(x, z) ?? probeGround(x, z).y,
+  wall: (x, z, y) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; } });
+// the cars people can be hit by: mine (driven, or parked while I walk) and the other players'
+function carsForPeople(c) {
+  const h = hullOf(), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), driving = mode === 'drive' && !garage.open, cars = [];
+  cars.push({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, hl: h.hl, hw: h.hw, vx: driving ? c.u * sy + c.v * cy : 0, vz: driving ? c.u * cy - c.v * sy : 0,
+    hit: speed => { if (!driving || !c.b) return; const keep = 1 - Math.min(0.1, speed * 0.004); c.b.vel[0] *= keep; c.b.vel[2] *= keep; shake = Math.max(shake, Math.min(0.5, speed / 30)); if (au) au.crash(Math.min(0.35, speed / 60)); },
+    block: driving ? (x, z, r) => { const ct = satObb(hullPose(c, h), { x, z, fx: 0, fz: 1, hl: r, hw: r }); if (ct) { ct.width = 0.5; resolveHit(c, player.spec, ct, [0, 0, 0], undefined, 0, 1); } } : null });
+  net.remotes.forEach(r => { const t = r.tgt, P = r.pos; if (!t || !P || t.ft) return; const s = Math.sin(P.yaw), k = Math.cos(P.yaw); cars.push({ x: P.x, y: P.y, z: P.z, yaw: P.yaw, hl: 2.1, hw: 0.92, vx: t.u * s + t.v * k, vz: t.u * k - t.v * s }); });
+  return cars;
+}
 const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, busStops: localTraffic.busStops, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
 { const slabs = pavements.level(town.fronts), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
@@ -943,7 +954,7 @@ function netFrame(dt, c) {
   for (const k of trafTypes) k.n = 0;
   realTraffic.begin(); const nearR = 170 * settings.drawDistance; camera.getWorldDirection(camAhead);
   signals.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, now);
-  pedestrians.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, dt, camera.position, walker?.active ? { x: walker.x, z: walker.z, speed: 0 } : { x: c.x, z: c.z, speed: c.u }, 110 * settings.drawDistance);
+  pedestrians.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, dt, camera.position, carsForPeople(c), walker?.active ? walker : c, 110 * settings.drawDistance);
   for (const T of net.traf) {
     if (!trafficShown(T)) { T.ds = T.s; T.quiet = undefined; continue; }
     const age = Math.min(0.3, (now - T.t) / 1000), tgt = T.s + T.dir * T.v * age; T.ds += wrapS(tgt - T.ds) * (1 - Math.exp(-14 * dt)); T.ds = (T.ds + W.ROAD_LEN) % W.ROAD_LEN;
@@ -1269,7 +1280,7 @@ function holdCar(c) {
 // a hidden tab does not simulate: stop the car so it does not shoot off on return, and tell the others it is standing
 document.addEventListener('visibilitychange', () => { if (!document.hidden || !player.st) return; freezeCar(player.st); const c = player.st; if (net.sock && net.joined && net.inWorld) net.sock.emit('state', { x: c.x, y: c.y, z: c.z, yaw: c.yaw, u: 0, v: 0, r: 0, ft: footState() }); });
 // ---- on foot: V gets out of the (stopped) car and back in; the car stays where it was left
-walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: (x, z) => promenade.floorAt(x, z) ?? interiors.floorAt(x, z) ?? pavements.heightAt(x, z), indoorAt: promenade.indoorAt, bounds: BOUNDS, rooms: interiors });
+walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: (x, z) => promenade.floorAt(x, z) ?? interiors.floorAt(x, z) ?? pavements.heightAt(x, z), indoorAt: promenade.indoorAt, bounds: BOUNDS, rooms: interiors, crowd: pedestrians.bodies });
 let me3d = null, engineWas = true, footInp = { fwd: 0, strafe: 0, turn: 0, run: false };
 const footState = () => (walker?.active ? [walker.x, walker.y, walker.z, walker.yaw, walker.speed].map(n => Math.round(n * 100) / 100) : undefined);
 function toggleFoot() {
@@ -1356,17 +1367,3 @@ function frame() {
 let ld = $('load'); const bootAt = performance.now();
 frame();
 if (DEV) window.__dbg = { solids, tick: (n = 1) => { for (let i = 0; i < n; i++) { stepCar(player.st, inp, player.spec, 1 / 60); collideProps(player.st, player.spec, 1 / 60); } const c = player.st; player.root.position.set(c.x, c.y, c.z); player.root.quaternion.set(c.mq[0], c.mq[1], c.mq[2], c.mq[3]); showDamage(); }, damage: () => damageSys, solids, scenery, FX,placeCar, walker, toggleFoot, net, respawn, inp, settings, skN: () => skN, styleHolder, fillCar, openGarage, garage, scene, camera, player, W, renderer, keys, get mode() { return mode; }, set mode(v) { mode = v; }, fly, camS };
-
-
-
-
-
-
-
-
-
-
-
-
-
-

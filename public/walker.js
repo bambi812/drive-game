@@ -42,7 +42,7 @@ export function makeCharacter({ paint, merge, tag }) {
 
 // ---- walking
 // rooms (optional): the shops that can be walked into - at(x, z, y) -> room or null, push(room, p, radius), keepIn(room, camera position)
-export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bounds, rooms }) {
+export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bounds, rooms, crowd = [] }) {
   const w = { active: false, x: 0, y: 0, z: 0, yaw: 0, camYaw: 0, camPitch: 0.2, speed: 0, char: null, car: null };
   let dist = 4.2;
   const ground = (x, z) => { const f = floorAt(x, z); return f !== null ? f : probe(x, z).y; };
@@ -62,6 +62,10 @@ export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bo
         }
       }
     } }
+    for (const [x, y, z] of crowd) {                          // people are solid too
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), need = R + 0.28;
+      if (d < need && d > 1e-4 && Math.abs(p.y - y) < 1.5) { p.x += dx / d * (need - d); p.z += dz / d * (need - d); }
+    }
     const c = w.car; if (c && Math.abs(p.y - c.y) < 2.5) {
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = p.x - c.x, dz = p.z - c.z, f = dx * s + dz * k, l = dx * k - dz * s, of = c.hl + R - Math.abs(f), ol = c.hw + R - Math.abs(l);
       if (of > 0 && ol > 0) { if (ol < of) { const m = Math.sign(l || 1) * ol; p.x += m * k; p.z -= m * s; } else { const m = Math.sign(f || 1) * of; p.x += m * s; p.z += m * k; } }
