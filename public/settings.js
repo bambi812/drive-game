@@ -14,6 +14,7 @@ export const ACTIONS = {
   engine: ['Engine on / off', 'KeyI'], lights: ['Headlights', 'KeyL'], blinkLeft: ['Left indicator', 'KeyQ'], blinkRight: ['Right indicator', 'KeyE'], hazards: ['Hazard lights', 'KeyN'], leaveRace: ['Leave race', 'KeyX'], interact: ['Open garage / join race', 'Enter'], horn: ['Horn', 'KeyH'],
   parkBrake: ['Parking brake', 'KeyP'], cruise: ['Cruise control', 'KeyK'], gearbox: ['Automatic / manual gearbox', 'KeyG'], shiftUp: ['Gear up', 'KeyF'], shiftDown: ['Gear down', 'KeyZ'],
   abs: ['ABS on / off', 'Digit1'], tcs: ['Traction control (TCS)', 'Digit2'], esc: ['Stability control (ESC)', 'Digit3'], countersteer: ['Steering assist', 'Digit4'],
+  onFoot: ['Get out of the car / back in', 'KeyV'],
   camera: ['Change camera', 'KeyC'], lookBack: ['Look back', 'KeyB'], reset: ['Reset onto road', 'KeyR'], map: ['Map', 'KeyM'],
 };
 const load = key => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; } };
@@ -39,7 +40,7 @@ export function loadSettings() {
 // bindings saved before an action existed: hazards used to be X (now Leave race), and a new action never steals a key you already use
 export function migrateKeys(keys, saved) {
   if (saved.leaveRace === undefined && keys.hazards === 'KeyX') keys.hazards = Object.values(keys).includes('KeyN') ? '' : 'KeyN';
-  for (const a of ['leaveRace', 'interact', 'hazards']) if (saved[a] === undefined && Object.entries(keys).some(([b, k]) => b !== a && saved[b] === k && k)) keys[a] = '';
+  for (const a of ['leaveRace', 'interact', 'hazards', 'onFoot']) if (saved[a] === undefined && Object.entries(keys).some(([b, k]) => b !== a && saved[b] === k && k === keys[a] && k)) keys[a] = '';
 }
 export const keyName = code => !code ? '-' : code.replace('Enter', 'Enter').replace(/^Key/, '').replace(/^Digit/, '').replace('Arrow', '').replace('ShiftLeft', 'Shift').replace('ShiftRight', 'R-Shift').replace('ControlLeft', 'Ctrl').replace('Space', 'Space');
 
@@ -56,7 +57,7 @@ const TABS = [
 // the key help on the start screen, the Esc menu and the map, written from the current bindings
 export function renderKeyHints(keys) {
   const k = a => (keys[a] ? keyName(keys[a]) : '-');
-  const rows = [[k('throttle') + ' ' + k('brake'), 'gas and brake'], [k('left') + ' ' + k('right'), 'steer'], [k('handbrake'), 'handbrake'], [k('nitro'), 'nitro'], [k('interact'), 'garage / race'], [k('map'), 'map'], ['Esc', 'menu and settings']];
+  const rows = [[k('throttle') + ' ' + k('brake'), 'gas and brake'], [k('left') + ' ' + k('right'), 'steer'], [k('handbrake'), 'handbrake'], [k('nitro'), 'nitro'], [k('interact'), 'garage / race'], [k('onFoot'), 'get out / in'], [k('map'), 'map'], ['Esc', 'menu and settings']];
   for (const box of document.querySelectorAll('[data-hints]')) { box.textContent = ''; rows.forEach(([key, text], i) => { const b = document.createElement('b'); b.textContent = key; box.append(b, ' ' + text + (i === 3 ? '' : '   ')); if (i === 3) box.appendChild(document.createElement('br')); }); }
   for (const el of document.querySelectorAll('[data-mapkey]')) el.textContent = k('map');
 }

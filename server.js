@@ -114,7 +114,7 @@ io.on('connection', socket => {
     const r = worlds.join(me, req); if (!r.ok) return ack(r);
     if (r.left) leftWorld(r.left);
     const w = r.world; if (!socket.rooms.has(w.id)) {
-      Object.assign(me, { st: null, prev: null, dz: null, road: null, last: null, driven: 0, prevS: null });   // nothing is measured across two worlds
+      Object.assign(me, { st: null, foot: null, prev: null, dz: null, road: null, last: null, driven: 0, prevS: null });   // nothing is measured across two worlds
       socket.join(w.id); socket.to(w.id).emit('pjoin', card(me));
     }
     ack({ ok: true, mode: w.mode, code: w.code, players: [...w.players.values()].filter(p => p.id !== id).map(card) });
@@ -135,6 +135,9 @@ io.on('connection', socket => {
     if ([x, y, z, yaw, u, v, r].some(q => q === null)) return;
     me.prev = me.st ? { ...me.st, t: me.lastMsg } : null; me.lastMsg = now;
     me.st = { x: Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, x)), y, z: Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, z)), yaw, u, v, r, p: num(s.p, 3) || 0, rl: num(s.rl, 3) || 0, rpm: Math.max(0, Math.min(15000, Math.round(num(s.rpm, 20000) || 0))), g: Math.max(-1, Math.min(9, Math.round(num(s.g, 20) || 0))), sw: Math.max(-1, Math.min(1, num(s.sw, 5) || 0)), br: s.br ? 1 : 0, nt: s.nt ? 1 : 0 };
+    // out of the car and walking: where the character is (only for others to see; never while racing)
+    const ft = Array.isArray(s.ft) && !me.world.races.of.has(me.id) ? [num(s.ft[0], 6000), num(s.ft[1], 1000), num(s.ft[2], 6000), num(s.ft[3], 1e4), num(s.ft[4], 20)] : null;
+    me.foot = ft && ft.every(q => q !== null) ? [Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, ft[0])), ft[1], Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, ft[2])), ft[3], Math.max(0, Math.min(8, ft[4]))] : null;
     anticheat.check(me, me.st, now); track(me, now); me.world.races.onState(me, now);
   });
   socket.on('race:join', raceId => { if (!me.world || limited('race:' + acc.id, 15, 10e3)) return; const r = me.world.races.join(me, String(raceId), Date.now()); socket.emit(r.ok ? 'race:joined' : 'race:error', r.ok ? { id: raceId } : { error: r.error }); });
@@ -194,9 +197,10 @@ function track(p, now) {
 setInterval(() => {
   for (const w of worlds.all.values()) {
     if (!w.players.size) continue;
-    const obstacles = []; for (const p of w.players.values()) if (p.road) obstacles.push({ s: p.road.s, lat: p.road.lat, vs: p.road.vs });
+    const obstacles = []; for (const p of w.players.values()) { if (p.road) obstacles.push({ s: p.road.s, lat: p.road.lat, vs: p.road.vs });
+      if (p.foot) { const q = roadQuery(p.foot[0], p.foot[2], 8); if (q.d !== Infinity) obstacles.push({ s: q.s, lat: q.lat, vs: 0 }); } }      // traffic stops for someone on foot
     w.traffic.step(0.05, obstacles);
-    const ps = []; for (const p of w.players.values()) if (p.st) { const s = p.st; ps.push([p.id, +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), +s.yaw.toFixed(3), +s.u.toFixed(2), +s.v.toFixed(2), +s.r.toFixed(3), +s.p.toFixed(3), +s.rl.toFixed(3), s.rpm | 0, s.g | 0, +s.sw.toFixed(2), s.br | 0, s.nt | 0]); }
+    const ps = []; for (const p of w.players.values()) if (p.st) { const s = p.st; ps.push([p.id, +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), +s.yaw.toFixed(3), +s.u.toFixed(2), +s.v.toFixed(2), +s.r.toFixed(3), +s.p.toFixed(3), +s.rl.toFixed(3), s.rpm | 0, s.g | 0, +s.sw.toFixed(2), s.br | 0, s.nt | 0, p.foot || 0]); }
     io.to(w.id).volatile.emit('snap', { t: Date.now(), p: ps, tr: w.traffic.snapshot() });
   }
 }, 50);

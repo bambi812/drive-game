@@ -12,6 +12,7 @@ import { CARS, DEFAULT_CAR, carSpec, SPEED_TRAPS, DRIFT_ZONES, DEFAULT_COS, RIMS
 import { initMap } from './map.js';
 import { buildTown } from './town.js';
 import { buildPromenade } from './promenade.js';
+import { createWalker, makeCharacter } from './walker.js';
 import { makeTrafficTypes } from './traffic-models.js';
 import { createRealTraffic } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
@@ -576,6 +577,7 @@ function loadRaw(id) {                                   // cached promise of th
 function setCarModel(id) { fillCar(player.body, id, player.cos); player.model = player.body; }
 function chooseCar(id, up) { damage.repair(); player.id = id; player.up = up || {}; player.spec = carSpec(id, player.up); setCarModel(id); setText('carname', CARS[id].name); if (window.__netReady) sendCar(); }
 window.__chooseCar = chooseCar;
+let walker = null;                       // set once the walking character exists (getting out of the car)
 function respawn(s, keepSpeed) {
   announceTeleport(); const p = roadAt(s), c = newCar(p.x, p.z, Math.atan2(p.tx, p.tz)); if (keepSpeed && player.st) { c.u = player.st.u; } player.st = c; camS.yaw = c.yaw; if (window.__resetFx) window.__resetFx(); damage.repair();
 }
@@ -601,6 +603,7 @@ addEventListener('keydown', e => {
   if (e.code === K.map) { if (!e.repeat && !garage.open) { menu.close(); releaseKeys(); mapUI.toggle(); } return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat || menu.isOpen()) return; keys[e.code] = true; initAudio();
+  if (e.code === prefs.keys.onFoot && !garage.open && mode !== 'fly') { toggleFoot(); return; }
   if (mode === 'drive' && !garage.open) carSwitch(e.code);
 });
 // one press = one switch
@@ -637,6 +640,7 @@ addEventListener('mousemove', e => {
   if (!camS.drag) return;
   if (garage.open) { garage.az -= e.movementX * 0.006; garage.el = Math.max(0.03, Math.min(1.2, garage.el + e.movementY * 0.004)); return; }
   if (mode === 'fly') { fly.yaw -= e.movementX * 0.004; fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - e.movementY * 0.004)); }
+  else if (mode === 'foot') { walker.camYaw -= e.movementX * 0.005; walker.camPitch = Math.max(-0.35, Math.min(1.1, walker.camPitch + e.movementY * 0.004)); }
   else { camS.orbitYaw -= e.movementX * 0.006; camS.orbitPitch = Math.max(-0.3, Math.min(0.9, camS.orbitPitch + e.movementY * 0.005)); }
 });
 function readInput(dt) {
@@ -776,7 +780,18 @@ function addRemote(p) {
   const tag = nameTag(p.name); tag.position.y = 2.7; root.add(tag);
   net.remotes.set(p.id, { id: p.id, name: p.name, car: p.car, cos: p.cos, root, body, tag, tgt: null, pos: null, pitch: 0, roll: 0, needsModel: true }); refreshPlayers();
 }
-function removeRemote(id) { const r = net.remotes.get(id); if (!r) return; scene.remove(r.root); net.remotes.delete(id); refreshPlayers(); }
+function removeRemote(id) { const r = net.remotes.get(id); if (!r) return; scene.remove(r.root); if (r.man) scene.remove(r.man.root); net.remotes.delete(id); refreshPlayers(); }
+// another driver who got out: their character walks about while their car stays parked
+function remoteWalker(r, dt, k) {
+  const ft = r.tgt.ft;
+  if (!ft) { if (r.man?.root.parent) scene.remove(r.man.root); r.foot = null; return; }
+  r.man ||= makeCharacter({ paint, merge, tag: nameTag(r.name) });
+  if (!r.man.root.parent) scene.add(r.man.root);
+  const Q = r.foot ||= { x: ft[0], y: ft[1], z: ft[2], yaw: ft[3] }, jump = Math.hypot(ft[0] - Q.x, ft[2] - Q.z) > 8, m = jump ? 1 : k;
+  Q.x += (ft[0] - Q.x) * m; Q.y += (ft[1] - Q.y) * m; Q.z += (ft[2] - Q.z) * m; Q.yaw += shortAng(ft[3] - Q.yaw) * m;
+  r.man.root.position.set(Q.x, Q.y, Q.z); r.man.root.rotation.y = Q.yaw; r.man.animate(ft[4], dt);
+  r.man.root.visible = Math.hypot(Q.x - camera.position.x, Q.z - camera.position.z) < 300;
+}
 const worldTitle = () => { const w = net.world; return !w ? 'Players' : w.mode === 'solo' ? 'Solo' : w.mode === 'public' ? 'Public world' : 'Friends  ·  code ' + w.code; };
 function refreshPlayers() { UI.setPlayers([{ name: net.name || 'You', car: CARS[player.id].name, self: true }, ...[...net.remotes.values()].map(r => ({ name: r.name, car: CARS[r.car]?.name || r.car }))], worldTitle()); }
 // ---- worlds: the server keeps players, traffic and races per world; the lobby chooses which one
@@ -862,7 +877,7 @@ function applyProfile(p) {                                   // server is the so
   sock.on('lb', UI.setLeaderboard); raceEvents(sock);
   sock.on('snap', d => {
     const now = performance.now();
-    for (const a of d.p) { const r = net.remotes.get(a[0]); if (!r) continue; r.tgt = { x: a[1], y: a[2], z: a[3], yaw: a[4], u: a[5], v: a[6], r: a[7], p: a[8], rl: a[9], rpm: a[10], g: a[11], sw: a[12], br: a[13], nt: a[14], t: now }; if (!r.pos) r.pos = { x: a[1], y: a[2], z: a[3], yaw: a[4] }; }
+    for (const a of d.p) { const r = net.remotes.get(a[0]); if (!r) continue; r.tgt = { x: a[1], y: a[2], z: a[3], yaw: a[4], u: a[5], v: a[6], r: a[7], p: a[8], rl: a[9], rpm: a[10], g: a[11], sw: a[12], br: a[13], nt: a[14], ft: a[15] || null, t: now }; if (!r.pos) r.pos = { x: a[1], y: a[2], z: a[3], yaw: a[4] }; }
     { const skew = d.t - performance.now(); clockSkew = clockSkew === null || Math.abs(skew - clockSkew) > 2000 ? skew : clockSkew + (skew - clockSkew) * 0.02; }
     net.traf = d.tr.map(a => { const o = net.traf.find(t => t.i === a[0]); return { i: a[0], s: a[1], dir: a[2], v: a[3], color: a[4], type: a[5], t: now, ds: o ? o.ds : a[1] }; });
   });
@@ -874,7 +889,7 @@ const EARN_WHY = { daily: '  daily bonus', discover: '  new place', race: '  rac
 const startLogin = token => connect(token);
 const DEV = new URLSearchParams(location.search).has('dev');   // developer tools and the console hook only with ?dev=1
 function freeCamera(on) {
-  mode = on ? 'fly' : 'drive'; if (!on) return; const d = new THREE.Vector3(); camera.getWorldDirection(d); fly.yaw = Math.atan2(d.x, d.z); fly.pitch = Math.asin(d.y); releaseKeys();
+  mode = on ? 'fly' : walker?.active ? 'foot' : 'drive'; if (!on) return; const d = new THREE.Vector3(); camera.getWorldDirection(d); fly.yaw = Math.atan2(d.x, d.z); fly.pitch = Math.asin(d.y); releaseKeys();
 }
 function photoMode(on) { document.body.classList.toggle('photo', on); freeCamera(on); if (on) UI.toast('Photo mode: drag to look, WASD to move, Q / E down and up, Esc to leave', 'blue'); }
 const _v = new THREE.Vector3();
@@ -882,7 +897,7 @@ function netFrame(dt, c) {
   const now = performance.now();
   // send my state at 20 Hz
   net.sendT += dt;
-  if (net.sendT >= 0.05 && net.sock && net.joined && net.inWorld && mode === 'drive') { net.sendT = 0; const f = n => Math.round(n * 1000) / 1000; net.sock.volatile.emit('state', { x: f(c.x), y: f(c.y), z: f(c.z), yaw: f(c.yaw), u: f(c.u), v: f(c.v), r: f(c.r), p: f(c.pitch), rl: f(c.roll), rpm: Math.round(c.rpm), g: c.gear, sw: f(c.steer), br: inp.brake > 0.05 ? 1 : 0, nt: c.nitroOn ? 1 : 0 }); }
+  if (net.sendT >= 0.05 && net.sock && net.joined && net.inWorld && mode !== 'fly') { net.sendT = 0; const f = n => Math.round(n * 1000) / 1000; net.sock.volatile.emit('state', { x: f(c.x), y: f(c.y), z: f(c.z), yaw: f(c.yaw), u: f(c.u), v: f(c.v), r: f(c.r), p: f(c.pitch), rl: f(c.roll), rpm: Math.round(c.rpm), g: c.gear, sw: f(c.steer), br: inp.brake > 0.05 ? 1 : 0, nt: c.nitroOn ? 1 : 0, ft: footState() }); }
   // remote players: velocity prediction from the last snapshot + smoothed follow
   net.remotes.forEach(r => {
     if (!r.tgt || !r.pos) { r.root.visible = false; return; } r.root.visible = true;
@@ -892,7 +907,8 @@ function netFrame(dt, c) {
     P.x += (px - P.x) * k; P.z += (pz - P.z) * k; P.y += (t.y - P.y) * k; P.yaw += shortAng(pyaw - P.yaw) * k;
     r.pitch += (-t.p - r.pitch) * k; r.roll += (t.rl - r.roll) * k;
     r.root.position.set(P.x, P.y, P.z); r.root.rotation.y = P.yaw; r.body.rotation.set(r.pitch, 0, r.roll); updateRigRemote(r.body.userData.rig, t.u, t.sw || 0, !!t.br, (t.g | 0) < 0, dt);
-    const d = Math.hypot(P.x - c.x, P.z - c.z); r.root.visible = d < (settings.quality === 'high' ? 900 : 450); if (r.needsModel && d < 400) { r.needsModel = false; fillCar(r.body, r.car, r.cos); } if ((r.shadowed ?? true) !== d < 45) { r.shadowed = d < 45; r.body.traverse(o => { if (o.isMesh) o.castShadow = r.shadowed; }); } r.tag.visible = d < 350; { const f = Math.max(Math.min(1, Math.max(0.4, d / 18)), d / 40); r.tag.scale.set(4.4 * f, 1.1 * f, 1); }
+    remoteWalker(r, dt, k);
+    const d = Math.hypot(P.x - c.x, P.z - c.z); r.root.visible = d < (settings.quality === 'high' ? 900 : 450); if (r.needsModel && d < 400) { r.needsModel = false; fillCar(r.body, r.car, r.cos); } if ((r.shadowed ?? true) !== d < 45) { r.shadowed = d < 45; r.body.traverse(o => { if (o.isMesh) o.castShadow = r.shadowed; }); } r.tag.visible = d < 350 && !r.tgt.ft; { const f = Math.max(Math.min(1, Math.max(0.4, d / 18)), d / 40); r.tag.scale.set(4.4 * f, 1.1 * f, 1); }
     if (mode === 'drive' && d < 5.5 && Math.abs(P.y - c.y) < 2 && !garage.open && race.id && race.list.some(m => m.id === r.id)) hitCar(c, player.spec, P.x, P.z, P.yaw, t.u * sy + t.v * cy, t.u * cy - t.v * sy, 1500);
   });
   // traffic: advance server positions by their speed, ease the shown value toward it
@@ -908,7 +924,7 @@ function netFrame(dt, c) {
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) { const sg = T.dir; hitCar(c, player.spec, p.x, p.z, Math.atan2(p.tx, p.tz) + (sg < 0 ? Math.PI : 0), p.tx * T.v * sg, p.tz * T.v * sg, 1400); }
   }
   // cars on all the other roads
-  if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 100000, dt, camera.position, c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
+  if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 100000, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);
     drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR);
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 1400);
@@ -1052,12 +1068,12 @@ function toStartLine(id) { const def = RACES.find(r => r.id === id); if (!def) r
 function restartRace() { if (race.id && net.sock) net.sock.emit('race:restart'); }
 function raceAgain(id) { if (!net.sock || !net.joined || race.id) return; toStartLine(id); setTimeout(() => net.sock.emit('race:join', id), 400); }
 function teleportGarage() {
-  if (race.id || garage.open || mode !== 'drive') return; const c = player.st; let best = null, bd = 1e9;
+  if (race.id || garage.open || mode === 'fly') return; const c = player.st; let best = null, bd = 1e9;
   for (const g of W.GARAGES) { const d = Math.hypot(c.x - g.zx, c.z - g.zz); if (d < bd) { bd = d; best = g; } }
   teleportCar(best.zx, best.zz, best.roadYaw); UI.toast('Teleported to ' + best.name, 'blue');
 }
 const mapUI = initMap({
-  me: () => ({ x: player.st.x, z: player.st.z, yaw: player.st.yaw, speed: Math.abs(player.st.u) }),
+  me: () => (walker?.active ? { x: walker.x, z: walker.z, yaw: walker.yaw, speed: walker.speed } : { x: player.st.x, z: player.st.z, yaw: player.st.yaw, speed: Math.abs(player.st.u) }),
   toast: text => UI.toast(text, 'green'),
   voice: () => settings.navVoice, setVoice: v => { settings.navVoice = v; settingsUI.save(); },
   others: () => [...net.remotes.values()].filter(r => r.pos).map(r => ({ name: r.name, x: r.pos.x, z: r.pos.z })),
@@ -1163,9 +1179,9 @@ const settingsUI = initSettings(prefs, applySetting);
 for (const name of ['drawDistance', 'shadows', 'grass', 'mph', 'traffic']) applySetting(name);
 // ---- Esc menu + teleport box
 function nextCar() { if (net.sock && profile) { const own = profile.cars, id = own[(own.indexOf(player.id) + 1) % own.length]; net.sock.emit('buy', { kind: 'select', car: id }); } }
-function teleportTo(name, x, z) { if (race.id || garage.open) return; mode = 'drive'; placeOnRoad(x, z); UI.toast('Teleported to ' + name, 'blue'); }
+function teleportTo(name, x, z) { if (race.id || garage.open) return; if (walker?.active) endWalk(); mode = 'drive'; placeOnRoad(x, z); UI.toast('Teleported to ' + name, 'blue'); }
 // every teleport and respawn goes through here: fresh marks, bodywork, tyres and drift score (and the server is told)
-function announceTeleport() { try { if (net.sock && net.joined) net.sock.emit('teleport'); } catch (e) { /* the very first spawn happens before networking exists */ } }
+function announceTeleport() { if (walker?.active) endWalk(); try { if (net.sock && net.joined) net.sock.emit('teleport'); } catch (e) { /* the very first spawn happens before networking exists */ } }
 function teleportCar(x, z, yaw) {
   announceTeleport();
   placeCar(player.st, x, z, yaw); for (const w of player.st.w) w.temp = 65; camS.yaw = yaw;
@@ -1211,9 +1227,45 @@ function holdCar(c) {
   if (Math.abs(c.u) <= 0.6) inp.handbrake = true;
 }
 // a hidden tab does not simulate: stop the car so it does not shoot off on return, and tell the others it is standing
-document.addEventListener('visibilitychange', () => { if (!document.hidden || !player.st) return; freezeCar(player.st); const c = player.st; if (net.sock && net.joined && net.inWorld) net.sock.emit('state', { x: c.x, y: c.y, z: c.z, yaw: c.yaw, u: 0, v: 0, r: 0 }); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden || !player.st) return; freezeCar(player.st); const c = player.st; if (net.sock && net.joined && net.inWorld) net.sock.emit('state', { x: c.x, y: c.y, z: c.z, yaw: c.yaw, u: 0, v: 0, r: 0, ft: footState() }); });
+// ---- on foot: V gets out of the (stopped) car and back in; the car stays where it was left
+walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: promenade.floorAt, indoorAt: promenade.indoorAt, bounds: BOUNDS });
+let me3d = null, engineWas = true, footInp = { fwd: 0, strafe: 0, turn: 0, run: false };
+const footState = () => (walker?.active ? [walker.x, walker.y, walker.z, walker.yaw, walker.speed].map(n => Math.round(n * 100) / 100) : undefined);
+function toggleFoot() {
+  const c = player.st;
+  if (walker.active) {
+    if (walker.carDistance() > 4.2) { UI.toast(`Walk back to your car (${Math.round(walker.carDistance())} m)`, 'blue'); return; }
+    endWalk(); return;
+  }
+  if (mode !== 'drive' || garage.open || document.body.classList.contains('atstart')) return;
+  if (race.id) { UI.toast('You cannot get out during a race', 'blue'); return; }
+  if (Math.abs(c.kmh) > 6 || c.air || c.U[1] < 0.8) { UI.toast('Stop the car first', 'blue'); return; }
+  freezeCar(c); releaseKeys(); inp.throttle = inp.brake = inp.steer = steerRaw = 0; inp.nitro = false; car.cruise = 0; engineWas = car.engine; car.engine = false;
+  const name = net.name || 'You';
+  if (!me3d || me3d.name !== name) me3d = { name, man: makeCharacter({ paint, merge, tag: nameTag(name) }) };
+  const h = hullOf();
+  walker.start({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, hl: h.hl, hw: h.hw }, me3d.man);
+  mode = 'foot'; document.body.classList.add('onfoot'); camera.near = 0.12; camera.fov = 62; camera.updateProjectionMatrix();
+}
+function endWalk() {
+  walker.stop(); car.engine = engineWas; releaseKeys(); if (mode === 'foot') mode = 'drive'; document.body.classList.remove('onfoot');
+  camera.near = 0.8; camera.updateProjectionMatrix(); camS.yaw = player.st.yaw; camS.orbitYaw = camS.orbitPitch = 0; camS.fov = camera.fov;
+}
+function walkFrame(c, dt) {
+  const K = prefs.keys, down = a => !!keys[K[a]], quiet = overlayOpen();
+  const fwd = (down('throttle') || keys.ArrowUp || touch?.gas ? 1 : 0) - (down('brake') || keys.ArrowDown || touch?.brake ? 1 : 0);
+  const strafe = (down('right') || keys.ArrowRight ? 1 : 0) - (down('left') || keys.ArrowLeft ? 1 : 0);
+  const turn = (touch?.right ? 1 : 0) - (touch?.left ? 1 : 0);
+  footInp = quiet ? { fwd: 0, strafe: 0, turn: 0, run: false } : { fwd, strafe, turn, run: down('nitro') || !!keys.ShiftRight || !!touch?.nitro };
+  freezeCar(c); walker.update(footInp, dt); walker.camera(camera, footInp, camS.drag, dt);
+  updateAudio(c, player.spec, t);
+  const how = touch ? 'Tap:' : `[${keyHint('onFoot')}]`;
+  UI.setPrompt(walker.carDistance() < 4.2 ? `${how} Get in the car` : '', toggleFoot);
+  setText('zone', ZONES[W.zoneAt(walker.x, walker.z)]);
+}
 // ---- phones and tablets get on-screen controls; the Esc menu then also carries the teleport spots
-const touch = isTouch() ? initTouch({ menu: () => menu.toggle(), map: () => { if (!garage.open) { menu.close(); mapUI.toggle(); } } }) : null;
+const touch = isTouch() ? initTouch({ foot: () => toggleFoot(), menu: () => menu.toggle(), map: () => { if (!garage.open) { menu.close(); mapUI.toggle(); } } }) : null;
 addEventListener('pointerdown', () => { if (touch) initAudio(); });
 // ---- main loop
 const ZONES = { highlands: 'GREEN HIGHLANDS', city: 'HARBOUR CITY', mountain: 'THE PEAKS', desert: 'RED DESERT', port: 'THE PORT', track: 'SPEEDWAY', island: 'PALM ISLAND', valley: 'GREEN VALLEY' };
@@ -1237,10 +1289,13 @@ function frame() {
     updateDrift(c, dt); driftZoneHint(c, performance.now()); updateHud(c, S); updateAudio(c, S, t);
     if (garage.open) garageCamera(c, dt); else chaseCamera(c, dt);
     if (document.body.classList.contains('atstart')) startCamera(c);
-    { const ng = garage.open ? null : nearGarage(c); const nr = (garage.open || race.id) ? null : nearRace(c); const how = touch ? 'Tap:' : `[${keyHint('interact')}]`; UI.setPrompt(ng ? `${how} Open ${ng.name}` : nr ? `${how} Join ${nr.name}` : '', ng ? () => openGarage(ng) : joinNearbyRace); }
+    { const ng = garage.open ? null : nearGarage(c); const nr = (garage.open || race.id) ? null : nearRace(c); const how = touch ? 'Tap:' : `[${keyHint('interact')}]`;
+      const out = !ng && !nr && !garage.open && !race.id && Math.abs(c.kmh) < 3 && Math.hypot(c.x - W.PROMENADE.x, c.z - W.PROMENADE.z) < 150;      // by the pedestrian street: offer to get out
+      UI.setPrompt(ng ? `${how} Open ${ng.name}` : nr ? `${how} Join ${nr.name}` : out ? `${touch ? 'Tap:' : `[${keyHint('onFoot')}]`} Get out and walk` : '', ng ? () => openGarage(ng) : out ? toggleFoot : joinNearbyRace); }
     garageFx.forEach((f, i) => { const k = 0.16 + 0.07 * Math.sin(t * 3 + i); f.disc.visible = f.beam.visible = !garage.open; f.disc.material.opacity = k; f.beam.material.opacity = k * 0.6; });
     setText('zone', ZONES[W.zoneAt(c.x, c.z)]);
-  } else {
+  } else if (mode === 'foot') walkFrame(c, dt);
+  else {
     const k = keys, sp = (k.ShiftLeft ? 260 : 70) * dt, f = new THREE.Vector3(Math.sin(fly.yaw) * Math.cos(fly.pitch), Math.sin(fly.pitch), Math.cos(fly.yaw) * Math.cos(fly.pitch)), r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(-1);
     if (k.KeyW) camera.position.addScaledVector(f, sp); if (k.KeyS) camera.position.addScaledVector(f, -sp); if (k.KeyD) camera.position.addScaledVector(r, -sp); if (k.KeyA) camera.position.addScaledVector(r, sp);
     if (k.KeyE) camera.position.y += sp; if (k.KeyQ) camera.position.y -= sp; camera.lookAt(camera.position.clone().add(f));
@@ -1248,7 +1303,7 @@ function frame() {
   netFrame(dt, c); raceFrame(dt, c); mapUI.draw(); damage.update(dt, { c: null }, player.root); updateHitbox(c); showDamage(); showTyres(c);
   updateFx(dt);
   sky.position.copy(camera.position);
-  const fx = mode === 'drive' ? player.root.position : camera.position;
+  const fx = mode === 'drive' ? player.root.position : mode === 'foot' ? walker.char.root.position : camera.position;
   sun.position.copy(fx).addScaledVector(SUN_DIR, 400); sun.target.position.copy(fx);
   waterNormal.offset.set(t * 0.004, t * 0.002); waterU.uTime.value = t; clouds.position.x = (t * 6) % 600;
   if (!canDraw()) return;
@@ -1260,7 +1315,7 @@ function frame() {
 }
 let ld = $('load'); const bootAt = performance.now();
 frame();
-if (DEV) window.__dbg = { solids, tick: (n = 1) => { for (let i = 0; i < n; i++) { stepCar(player.st, inp, player.spec, 1 / 60); collideProps(player.st, player.spec, 1 / 60); } const c = player.st; player.root.position.set(c.x, c.y, c.z); player.root.quaternion.set(c.mq[0], c.mq[1], c.mq[2], c.mq[3]); showDamage(); }, damage: () => damageSys, solids, scenery, FX,placeCar, respawn, inp, settings, skN: () => skN, styleHolder, fillCar, openGarage, garage, scene, camera, player, W, renderer, keys, get mode() { return mode; }, set mode(v) { mode = v; }, fly, camS };
+if (DEV) window.__dbg = { solids, tick: (n = 1) => { for (let i = 0; i < n; i++) { stepCar(player.st, inp, player.spec, 1 / 60); collideProps(player.st, player.spec, 1 / 60); } const c = player.st; player.root.position.set(c.x, c.y, c.z); player.root.quaternion.set(c.mq[0], c.mq[1], c.mq[2], c.mq[3]); showDamage(); }, damage: () => damageSys, solids, scenery, FX,placeCar, walker, toggleFoot, net, respawn, inp, settings, skN: () => skN, styleHolder, fillCar, openGarage, garage, scene, camera, player, W, renderer, keys, get mode() { return mode; }, set mode(v) { mode = v; }, fly, camS };
 
 
 
