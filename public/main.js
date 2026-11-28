@@ -1110,7 +1110,7 @@ const dbg = initDebug(() => player.st, () => player.spec, () => ({ fps: fpsAvg, 
 let autoScale = 1, autoAt = 0, floorWarned = false;
 function applyResolution() {
   if (!innerWidth || !innerHeight) return;
-  const base = Math.min(devicePixelRatio || 1, settings.quality === 'high' ? 1.25 : 1) * (settings.quality === 'low' ? 0.8 : 1);
+  const base = Math.min(devicePixelRatio || 1, settings.quality === 'high' ? 1.5 : settings.quality === 'medium' ? 1.25 : 1) * (settings.quality === 'low' ? 0.8 : 1);
   renderer.setPixelRatio(Math.max(0.45, base * settings.resolution * (settings.autoRes ? autoScale : 1))); renderer.setSize(innerWidth, innerHeight);
 }
 function autoResolution(now) {
