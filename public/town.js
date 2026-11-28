@@ -2,16 +2,17 @@
 // the attractions. Buildings stand along the roads of each district; a lot is only used if no road, water or other building is there.
 // Geometry is merged per 400 m cell (few draw calls, hidden when off screen); repeated small things are instanced.
 import * as THREE from 'three';
+import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
 import { houseGeo, villaGeo } from './scenery.js';
 import { buildYards } from './yards.js';
 
 // shopfront atlas: [name, second line, sign colour, text colour, kind]
 const SHOPS = [
-  ['NOODLE BAR', 'OPEN LATE', '#b3221c', '#fff6e0', 'food'], ['THE CATCH', 'SEAFOOD', '#1d2f55', '#ffffff', 'food'], ['THE TAVERN', 'PUB', '#3b2416', '#ffd98a', 'food'], ['CAFE LUNA', 'COFFEE', '#6d4a3a', '#fff0e8', 'cafe'],
-  ['BAKERY', 'FRESH DAILY', '#d98a2b', '#fff8ea', 'cafe'], ['QUICK MART', '24h', '#ffffff', '#12813f', 'mart'], ['PHARMACY', 'HEALTH', '#1c8f57', '#ffffff', 'shop'], ['BOOK NOOK', 'BOOKS', '#264b3a', '#f1e7c8', 'shop'],
-  ['MODE', 'FASHION', '#18181c', '#f4f4f4', 'shop'], ['VOLT', 'ELECTRONICS', '#0f5fb5', '#fff200', 'shop'], ['BLOOM', 'FLOWERS', '#c8517a', '#fff4f8', 'shop'], ['BURGER BAY', 'BURGERS', '#d8461f', '#ffe27a', 'food'],
-  ['HARBOUR BANK', 'BANK', '#e9e4d6', '#1f3a6b', 'bank'], ['GAME PARK', 'ARCADE', '#4b1f8f', '#6ef7ff', 'shop'], ['SUPER FRESH', 'MARKET', '#e8f4e0', '#d6251f', 'mart'], ['KARAOKE', 'MUSIC BOX', '#c21f6b', '#ffffff', 'shop'],
+  [...BRAND.noodles.slice(0, 4), 'food', BRAND.noodles[4]], ['THE CATCH', 'SEAFOOD', '#1d2f55', '#ffffff', 'food'], ['THE TAVERN', 'PUB', '#3b2416', '#ffd98a', 'food'], [...BRAND.coffee.slice(0, 4), 'cafe', BRAND.coffee[4]],
+  [...BRAND.bakery.slice(0, 4), 'cafe', BRAND.bakery[4]], [...BRAND.konbini.slice(0, 4), 'mart', BRAND.konbini[4]], [...BRAND.pharmacy.slice(0, 4), 'shop', BRAND.pharmacy[4]], [...BRAND.books.slice(0, 4), 'shop', BRAND.books[4]],
+  [...BRAND.zura.slice(0, 4), 'shop', BRAND.zura[4]], [...BRAND.electronics.slice(0, 4), 'shop', BRAND.electronics[4]], ['BLOOM', 'FLOWERS', '#c8517a', '#fff4f8', 'shop'], [...BRAND.burger.slice(0, 4), 'food', BRAND.burger[4]],
+  ['HARBOUR BANK', 'BANK', '#e9e4d6', '#1f3a6b', 'bank'], ['GAME PARK', 'ARCADE', '#4b1f8f', '#6ef7ff', 'shop'], [...BRAND.market.slice(0, 4), 'mart', BRAND.market[4]], ['KARAOKE', 'MUSIC BOX', '#c21f6b', '#ffffff', 'shop'],
 ];
 const FOOD = [0, 1, 2, 11], CAFES = [3, 4], RETAIL = [6, 7, 8, 9, 10, 13, 15], ANY = [...FOOD, ...CAFES, ...RETAIL, 5, 12];
 
@@ -74,12 +75,12 @@ export function buildTown(c) {
       g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, y + 114, w, 5); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, y + 20, w, 2); } }, true);
   const DOORS = [];                                                        // where each shopfront's door is painted (px of 512)
   const atlasTex = canvasTex(2048, 1024, g => {                           // 16 shopfronts, 512 x 256 each
-    SHOPS.forEach(([jp, en, bg, fg, kind], i) => {
+    SHOPS.forEach(([jp, en, bg, fg, kind, mark], i) => {
       g.save(); g.translate((i % 4) * 512, ((i / 4) | 0) * 256); g.beginPath(); g.rect(0, 0, 512, 256); g.clip();
       g.fillStyle = kind === 'bank' ? '#cdc8bb' : kind === 'food' ? '#4a342a' : '#d9d6cf'; g.fillRect(0, 0, 512, 256);
       // sign board
       g.fillStyle = bg; g.fillRect(6, 6, 500, 66); g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 4; g.strokeRect(6, 6, 500, 66);
-      g.fillStyle = fg; g.textBaseline = 'middle'; g.font = 'bold 40px sans-serif'; g.textAlign = 'left'; g.fillText(jp, 22, 41, 300); g.font = 'bold 22px sans-serif'; g.textAlign = 'right'; g.fillText(en, 492, 42, 160);
+      g.fillStyle = fg; g.textBaseline = 'middle'; g.font = 'bold 40px sans-serif'; g.textAlign = 'left'; drawMark(g, mark, 46, 39, 26, bg, fg); g.fillText(jp, mark ? 84 : 22, 41, mark ? 250 : 300); g.font = 'bold 22px sans-serif'; g.textAlign = 'right'; g.fillText(en, 492, 42, 160);
       if (kind === 'mart') { for (const [y, col] of [[74, '#ee7b22'], [82, '#1c9c4e'], [90, '#d6251f']]) { g.fillStyle = col; g.fillRect(0, y, 512, 7); } }
       // windows with a lit interior
       const warm = kind === 'food' || kind === 'cafe', door = DOORS[i] = 196 + (rnd() < 0.5 ? 0 : 56);
@@ -373,8 +374,8 @@ export function buildTown(c) {
     add1('solid', B(28, 0.5, 17, cx, H + 5.65, cz + 1, '#f4f5f7')); add1('solid', B(28.3, 0.55, 17.3, cx, H + 6.1, cz + 1, '#d92d27'));
     for (const x of [-6, 6]) { add1('solid', B(1.6, 0.25, 8, cx + x, H + 0.18, cz + 1, '#c9ccd0'));
       for (const z of [-1.5, 3.5]) { add1('solid', B(0.75, 1.7, 0.55, cx + x, H + 1.1, cz + z, '#e8eaed')); add1('solid', B(0.8, 0.45, 0.6, cx + x, H + 1.75, cz + z, '#d92d27')); add1('solid', B(0.5, 0.3, 0.58, cx + x, H + 1.35, cz + z, '#24303c')); c.solidAdd(cx + x, cz + z, 0.5); } }
-    bigSign(cx, 6.1, cz + 9.75, 0, 12, 0.9, 'DRIVE OIL', null, '#d92d27', '#ffffff');
-    add1('solid', B(0.5, 9, 0.5, cx - 20, H + 4.5, cz + 15, '#9aa0a8')); bigSign(cx - 20, 8, cz + 15.3, 0, 4.4, 3.4, 'DRIVE OIL', 'REG 168  HIGH 179', '#102a43', '#ffe14d'); c.solidAdd(cx - 20, cz + 15, 0.35);
+    bigSign(cx, 6.1, cz + 9.75, 0, 12, 0.9, 'PAZZ', null, '#ffd100', '#14377d');
+    add1('solid', B(0.5, 9, 0.5, cx - 20, H + 4.5, cz + 15, '#9aa0a8')); bigSign(cx - 20, 8, cz + 15.3, 0, 4.4, 3.4, 'PAZZ', '95  7.12   98  8.05', '#ffd100', '#14377d'); c.solidAdd(cx - 20, cz + 15, 0.35);
     shop(cx + 4, cz - 19, 0, 14, 5, 0);                                     // station shop
   }
   function konbini(cx, cz) {                                                // faces +z, parking in front
@@ -392,7 +393,7 @@ export function buildTown(c) {
     add1('solid', place(B(w + 0.6, 1.1, d + 0.6, 0, 0, 0, '#2e8b45'), cx, cz, ry, 0, 8.6, 0));
     const n = Math.round(w / 10); for (let i = 0; i < n; i++) bay(cx, cz, ry, -w / 2 + (i + 0.5) * w / n, d / 2, w / n, 7, 14, '#f0ede4');
     add1('solid', place(B(w, 0.25, 3.4, 0, 0, 0, '#d6251f'), cx, cz, ry, 0, 4.9, d / 2 + 1.7));
-    const [sx, sz] = at(cx, cz, ry, 0, d / 2 + 0.2); bigSign(sx, 7, sz, ry, 28, 2.6, 'SUPER FRESH', 'SUPERMARKET', '#ffffff', '#d6251f');
+    const [sx, sz] = at(cx, cz, ry, 0, d / 2 + 0.2); bigSign(sx, 7, sz, ry, 28, 2.6, 'SHUFERSOL', 'SUPERMARKET', '#ffffff', '#d6121f');
     carPark(x0 + 3, z0 + 6, x1 - d - 11, z1 - 6, 0.5);
     flatRect('pave', x1 - d - 11, z0 + 6, x1 - 3, z1 - 6, 0.065, '#e4ded2');
     for (let z = cz - 24; z <= cz + 24; z += 3) prop(I.bollard, x1 - d - 7, z, 0, 0.18);
@@ -402,7 +403,7 @@ export function buildTown(c) {
     add1('solid', B(54, 10.4, 30, cx, H + 9.8, cz, '#3a2d4d')); add1('solid', B(54, 4.6, 23, cx, H + 2.3, cz + 3.5, '#3a2d4d')); add1('solid', B(54, 0.4, 7, cx, H + 4.4, cz - 11.5, '#3a2d4d')); for (const s of [-1, 1]) add1('solid', B(0.75, 4.2, 7, cx + s * 26.625, H + 2.1, cz - 11.5, '#3a2d4d')); solidRect(cx, cz, 54, 30, 0); add1('solid', B(55, 1, 31, cx, H + 15.5, cz, '#211a2e'));
     for (let i = -2; i <= 2; i++) bay(cx, cz, PI, -i * 10.5, 15, 10.5, 7, i === 0 ? 13 : i % 2 ? 11 : 3, '#3a2d4d');
     add1('solid', B(40, 0.8, 4, cx, H + 5.3, cz - 17, '#e8b53a')); for (let x = -19; x <= 19; x += 2) add1('solid', B(0.35, 0.25, 0.35, cx + x, H + 4.8, cz - 18.7, '#fff3b0'));
-    bigSign(cx, 12.6, cz - 15.15, PI, 24, 3.8, 'CINEMA', '7 SCREENS', '#1a1026', '#ffd24d');
+    bigSign(cx, 12.6, cz - 15.15, PI, 24, 3.8, 'CINEMA CITI', '7 SCREENS', '#1a1026', '#ffd24d');
     ['NIGHT DRIFT', 'MOUNTAIN AIR', 'SKY CITY', 'LAST LAP'].forEach((t, i) => bigSign(cx - 19.5 + i * 13, 8.2, cz - 15.1, PI, 7, 4.6, t, 'NOW SHOWING', ['#7d1f2b', '#1f3f7d', '#17635a', '#6a4510'][i], '#ffffff'));
   }
   // a bank that looks like one: stone front with columns and a pediment, steps up to the doors, cash machines beside them
@@ -910,8 +911,8 @@ export function buildTown(c) {
   lights.length = 0;
 
   // ---------------------------------------------------------------- the open road: something to look at between the districts
-  const ADS = [['TURBO COLA', 'ICE COLD', '#c4161c', '#ffffff'], ['SUNSET MOTEL', 'ROOMS FREE', '#161a3a', '#ffd23f'], ['DRIVE OIL', 'NEXT EXIT', '#d92d27', '#ffffff'], ['PALM ISLAND', 'COME AS YOU ARE', '#0f7f8c', '#ffffff'],
-    ['BURGER BARN', '24 HOURS', '#f4a11a', '#1c1208'], ['GRIP TYRES', 'HOLD THE LINE', '#101418', '#9dff4d'], ['SKI THE PEAKS', 'SNOW ALL YEAR', '#2160c4', '#ffffff'], ['CITY MALL', 'OVER 200 STORES', '#7b2d8b', '#fff06a']];
+  const ADS = [['TURBO COLA', 'ICE COLD', '#c4161c', '#ffffff'], ['SUNSET MOTEL', 'ROOMS FREE', '#161a3a', '#ffd23f'], ['PAZZ', 'NEXT EXIT', '#ffd100', '#14377d'], ['PALM ISLAND', 'COME AS YOU ARE', '#0f7f8c', '#ffffff'],
+    ["McDANIEL'S", 'OPEN 24 HOURS', '#c8102e', '#ffc72c'], ['GRIP TYRES', 'HOLD THE LINE', '#101418', '#9dff4d'], ['SKI THE PEAKS', 'SNOW ALL YEAR', '#2160c4', '#ffffff'], ['CITY MALL', 'OVER 200 STORES', '#7b2d8b', '#fff06a']];
   ADS.forEach(([main, sub, bg, fg], i) => { const tex = canvasTex(512, 220, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 76px sans-serif'; g.fillText(main, w / 2, h * 0.4, w - 40); g.font = 'bold 38px sans-serif'; g.fillText(sub, w / 2, h * 0.74, w - 40); }, false);
     mats['ad' + i] = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x555555, roughness: 0.6 }); });
   const solidAt = (x, z, ...geos) => geos.forEach(g => add('solid', x, z, g));

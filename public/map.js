@@ -1,4 +1,4 @@
-// map.js - game-style map: rotating minimap, full map (M) with drag / zoom, and GPS navigation (route + turn-by-turn + voice).
+// map.js - game-style map: north-up minimap, full map (M) with drag / zoom, and GPS navigation (route + turn-by-turn + voice).
 // Pure 2D canvas drawn from the shared world data. Every DOM access is guarded.
 import * as W from './world.js';
 import { SPEED_TRAPS, DRIFT_ZONES, RACES } from './catalog.js';
@@ -155,17 +155,16 @@ export function initMap(api) {          // api: { me():{x,z,yaw,speed}, others()
 
   // ---- drawing
   const strokeRoute = (g, project, width) => { if (!route) return; g.lineJoin = g.lineCap = 'round'; for (const [color, w] of [['#ffffff', width + 3], ['#a238ff', width]]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); remainder(route, done).forEach((p, i) => { const [a, b] = project(p.x, p.z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); } };
-  // minimap: a rounded rectangle, heading up, the car below the middle so more of the road ahead shows; zooms out with speed
-  const MW = 280, MH = 184; let zoom = 0.62, heading = null;
+  // minimap: a rounded rectangle, north up and fixed, only the car arrow turns; the car sits in the middle; zooms out with speed
+  const MW = 280, MH = 184; let zoom = 0.62;
   function drawMini() {
     if (!mc || !base) return; const me = api.me(), dpr = Math.min(2, window.devicePixelRatio || 1);
     if (mini.width !== Math.round(MW * dpr)) { mini.width = Math.round(MW * dpr); mini.height = Math.round(MH * dpr); }
     zoom += (Math.max(0.36, 0.62 - Math.abs(me.speed || 0) * 0.0048) - zoom) * 0.06;
-    heading = heading === null ? me.yaw : heading + Math.atan2(Math.sin(me.yaw - heading), Math.cos(me.yaw - heading)) * 0.4;
-    const k = zoom, turn = heading - Math.PI, cos = Math.cos(turn), sin = Math.sin(turn), cx = MW / 2, cy = MH * 0.64;
-    const project = (x, z) => { const dx = (x - me.x) * k, dz = (z - me.z) * k; return [cx + dx * cos - dz * sin, cy + dx * sin + dz * cos]; };
+    const k = zoom, cx = MW / 2, cy = MH / 2;
+    const project = (x, z) => { return [cx + (x - me.x) * k, cy + (z - me.z) * k]; };
     mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.fillStyle = '#1f3a52'; mc.fillRect(0, 0, MW, MH);
-    mc.save(); mc.translate(cx, cy); mc.rotate(turn); mc.scale(k, k); mc.translate(-me.x, -me.z);
+    mc.save(); mc.translate(cx, cy); mc.scale(k, k); mc.translate(-me.x, -me.z);
     mc.imageSmoothingEnabled = true; mc.drawImage(base.mini, B.x0, B.z0, BW, BH);
     const P = roadPaths(), line = (path, color, width) => { mc.strokeStyle = color; mc.lineWidth = width; mc.stroke(path); }; mc.lineJoin = mc.lineCap = 'round';
     const MAJOR = [P.highway, P.climb, P.strip, P.track, P.main, P.bridge];
@@ -178,8 +177,8 @@ export function initMap(api) {          // api: { me():{x,z,yaw,speed}, others()
     for (const p of POIS) { if (p.type !== 'garage' && p.type !== 'race' && p.type !== 'fuel') continue; const [a, b] = project(p.x, p.z); if (inside(a, b, 9)) pin(mc, a, b, 7.5, p.color || ICON[p.type][0], ICON[p.type][1]); }
     for (const o of api.others()) { const [a, b] = project(o.x, o.z); pin(mc, ...clamp(a, b, 7), 4.5, '#3ddc5a', ''); }
     if (wp) pin(mc, ...clamp(...project(wp.x, wp.z), 11), 8.5, '#a238ff', '⚑');      // off-map destinations stick to the edge
-    arrow(mc, cx, cy, Math.PI - me.yaw + turn, 10);
-    pin(mc, ...clamp(cx + sin * 1000, cy - cos * 1000, 10), 7, '#ffffff', 'N');
+    arrow(mc, cx, cy, Math.PI - me.yaw, 10);
+    pin(mc, cx, 10, 7, '#ffffff', 'N');
   }
   const toScreen = (x, z) => [big.width / 2 + (x - view.x) * view.k, big.height / 2 + (z - view.z) * view.k];
   const toWorld = (px, py) => [view.x + (px - big.width / 2) / view.k, view.z + (py - big.height / 2) / view.k];

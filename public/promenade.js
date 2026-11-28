@@ -5,14 +5,15 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { makeShopArt } from './shopart.js';
+import { BRAND, drawMark } from './brands.js';
 import { personParts, posedPerson, HIP } from './people.js';
 
 const PI = Math.PI, UW = 11.4, UD = 11, STREET = 7, GAP = 5;          // GAP = half width of the cross passage in the middle
 const SHOPS = [   // [kind, name, second line, sign colour, text colour]  - first ten on the north side, then the south side
-  ['trattoria', 'TRATTORIA ROMA', 'PASTA & WINE', '#7c1f1a', '#fbefd5'], ['fashion', 'MODE', 'FASHION', '#17181c', '#f4f4f4'], ['cafe', 'CAFE LUNA', 'COFFEE', '#6d4a3a', '#fff0e8'], ['books', 'BOOK NOOK', 'BOOKS', '#244a39', '#f1e7c8'], ['sushi', 'SAKURA', 'SUSHI & NOODLES', '#1d2f55', '#ffffff'],
-  ['electronics', 'VOLT', 'ELECTRONICS', '#0f5fb5', '#fff200'], ['icecream', 'GELATO', 'ICE CREAM', '#e9a9bd', '#5a1f38'], ['toys', 'TOY BOX', 'TOYS & GAMES', '#e8a317', '#2b1a08'], ['burger', 'BURGER BAY', 'BURGERS', '#d8461f', '#ffe27a'], ['jewelry', 'AURUM', 'JEWELLERY', '#101418', '#e8c46a'],
-  ['bakery', 'GOLDEN CRUST', 'BAKERY', '#d98a2b', '#fff8ea'], ['market', 'SUPER FRESH', 'MARKET', '#e8f4e0', '#c1201a'], ['barber', 'SHARP CUTS', 'BARBER', '#e9e4d6', '#1f3a6b'], ['pizza', 'FORNO', 'WOOD OVEN PIZZA', '#2f5a30', '#fff3d8'], ['flowers', 'BLOOM', 'FLOWERS', '#c8517a', '#fff4f8'],
-  ['shoes', 'STEP UP', 'SHOES', '#4a3b2f', '#ffd98a'], ['arcade', 'GAME PARK', 'ARCADE', '#4b1f8f', '#6ef7ff'], ['pharmacy', 'PHARMACY', 'HEALTH', '#1c8f57', '#ffffff'], ['sports', 'PEAK SPORT', 'OUTDOOR GEAR', '#14323f', '#9dff4d'], ['music', 'VINYL CLUB', 'RECORDS & GUITARS', '#2a1d33', '#ff8ad0'],
+  ['trattoria', 'TRATTORIA ROMA', 'PASTA & WINE', '#7c1f1a', '#fbefd5'], ['fashion', ...BRAND.hn], ['cafe', ...BRAND.espresso], ['books', ...BRAND.books], ['sushi', ...BRAND.sushi],
+  ['electronics', ...BRAND.electronics], ['icecream', ...BRAND.icecream], ['toys', ...BRAND.toys], ['burger', ...BRAND.burger], ['jewelry', ...BRAND.jewelry],
+  ['bakery', ...BRAND.bakery], ['market', ...BRAND.market], ['barber', 'SHARP CUTS', 'BARBER', '#e9e4d6', '#1f3a6b'], ['pizza', ...BRAND.pizza], ['flowers', 'BLOOM', 'FLOWERS', '#c8517a', '#fff4f8'],
+  ['shoes', ...BRAND.shoes], ['arcade', 'GAME PARK', 'ARCADE', '#4b1f8f', '#6ef7ff'], ['pharmacy', ...BRAND.pharmacy], ['sports', ...BRAND.sports], ['music', 'VINYL CLUB', 'RECORDS & GUITARS', '#2a1d33', '#ff8ad0'],
 ];
 const TERRACE = ['trattoria', 'cafe', 'sushi', 'icecream', 'burger', 'bakery', 'pizza'];
 const WALL_IN = { bank: '#e4ded0', trattoria: '#d9a978', fashion: '#efece6', cafe: '#cbb294', books: '#9d8a6c', sushi: '#d8c9a8', electronics: '#c9d3de', icecream: '#f6d9e2', toys: '#bfe0f0', burger: '#f0e4d0', jewelry: '#3b4152', bakery: '#ecd2a6', market: '#e6efe2', barber: '#d5dce2', pizza: '#c98d6b', flowers: '#dfeacb', shoes: '#d8c8b4', arcade: '#2b2350', pharmacy: '#f2f6f4', sports: '#c4d2cc', music: '#4a3a52' };
@@ -25,10 +26,10 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   for (const name in art.surfaces) lists['s_' + name] = [];
 
   // ---------------------------------------------------------------- textures and materials
-  const signTex = canvasTex(2048, 2000, g => (g.scale(2, 2), SHOPS).forEach(([, name, sub, bg, fg], i) => {
+  const signTex = canvasTex(2048, 2000, g => (g.scale(2, 2), SHOPS).forEach(([, name, sub, bg, fg, mark], i) => {
     const x = (i % 2) * 512, y = ((i / 2) | 0) * 100;
     g.fillStyle = bg; g.fillRect(x, y, 512, 100); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(x + 7, y + 7, 498, 86);
-    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 44px Georgia,serif'; g.fillText(name, x + 256, y + 39, 470); g.font = 'bold 20px system-ui,Arial'; g.fillText(sub, x + 256, y + 76, 440); }), false);
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 44px Georgia,serif'; g.fillText(name, x + 256, y + 39, mark ? 370 : 470); drawMark(g, mark, x + 40, y + 50, 24, bg, fg); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 20px system-ui,Arial'; g.fillText(sub, x + 256, y + 76, 440); }), false);
   const paveTex = canvasTex(512, 512, g => { const w = 256, h = 256; g.scale(2, 2); g.fillStyle = '#8f877c'; g.fillRect(0, 0, w, h);
     for (let r = 0; r < 8; r++) for (let k = -1; k < 5; k++) { const v = rnd() * 34 | 0; g.fillStyle = `rgb(${176 + v},${163 + v},${146 + v})`; g.fillRect(k * 56 + (r % 2) * 28 + 1, r * 32 + 1, 54, 30); }
     for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(60,45,30,${rnd() * 0.14})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); } }, true);
