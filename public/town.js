@@ -418,27 +418,37 @@ export function buildTown(c) {
     for (const x of [-13, 0, 13]) for (const z of [-5, 5]) I.car.push({ x: cx + x, y: H + 0.14, z: cz + z, ry: PI / 2 + R(-0.5, 0.5), c: pick([0x9d1f26, 0x1f4f96, 0xe8c33a, 0xf4f4f4]) });
     bigSign(cx, 8.6, cz - 14.1, PI, 22, 2.4, 'AUTO SHOWROOM', null, '#101418', '#ffffff');
   }
-  function school(x0, z0, x1, z1) {                                         // classrooms along the north, sports yard below
-    const cx = (x0 + x1) / 2, cz = z0 + 14, w = x1 - x0 - 14, add1 = (mat, g) => add(mat, cx, cz, g);
-    add1('apt', boxFaces(w, 12.8, 14, [0, 1, 4, 5], 1 / 12.8, '#f6f1e4').translate(cx, H + 6.4, cz)); add1('solid', B(w + 0.6, 0.6, 14.6, cx, H + 13.1, cz, '#9a8f7c')); solidRect(cx, cz, w, 14, 0);
-    add1('solid', B(12, 17, 15, cx, H + 8.5, cz, '#efe7d4')); add1('solid', CYL(2, 2, 0.2, 24, 0, 0, 0, '#ffffff').rotateX(PI / 2).translate(cx, H + 14, cz + 7.65)); add1('solid', B(0.18, 1.5, 0.1, cx, H + 14.6, cz + 7.8, '#222222')); add1('solid', B(1.1, 0.18, 0.1, cx + 0.5, H + 14, cz + 7.8, '#222222'));
-    bigSign(cx, 4.2, cz + 7.65, 0, 9, 1.6, 'HARBOUR SCHOOL', null, '#ffffff', '#222222');
-    // the grounds: a paved yard by the classrooms with a basketball court, then a running track round a football pitch
-    const rect = (ax, az, bx, bz, col, up) => flatRect('flat', ax, az, bx, bz, up, col);
-    rect(x0 + 4, z0 + 23, x1 - 4, z0 + 44, '#a9a7a2', 0.07);
-    rect(x0 + 8, z0 + 27, cx - 8, z0 + 41, '#c7744a', 0.1);
-    for (const [ax, az, bx, bz] of [[x0 + 8, z0 + 27, cx - 8, z0 + 27.2], [x0 + 8, z0 + 40.8, cx - 8, z0 + 41], [x0 + 8, z0 + 27, x0 + 8.2, z0 + 41], [cx - 8.2, z0 + 27, cx - 8, z0 + 41], [(x0 + cx) / 2 - 0.1, z0 + 27, (x0 + cx) / 2 + 0.1, z0 + 41]]) rect(ax, az, bx, bz, '#f4f4ee', 0.12);
-    for (const [x, s] of [[x0 + 8.6, 1], [cx - 8.6, -1]]) { add1('solid', B(0.18, 3.2, 0.18, x, H + 1.6, z0 + 34, '#4a4f57')); add1('solid', B(0.1, 1, 1.6, x + s * 0.25, H + 3.2, z0 + 34, '#f4f4f0')); add1('solid', B(0.5, 0.06, 0.5, x + s * 0.55, H + 2.9, z0 + 34, '#e8622a')); c.solidAdd(x, z0 + 34, 0.2); }
-    for (let x = cx + 10; x <= x1 - 10; x += 7) for (const z of [z0 + 29, z0 + 39]) { prop(I.bench, x, z, z < z0 + 34 ? 0 : PI, 0.8); }
-    for (let x = cx + 13; x <= x1 - 10; x += 14) tree(x, z0 + 34, 0.55, false);
-    rect(x0 + 6, z0 + 48, x1 - 6, z1 - 4, '#b4553f', 0.07);
-    for (const k of [1.6, 3.2]) { for (const z of [z0 + 48 + k, z1 - 4 - k]) rect(x0 + 6 + k, z - 0.07, x1 - 6 - k, z + 0.07, '#ecd9d0', 0.09); for (const x of [x0 + 6 + k, x1 - 6 - k]) rect(x - 0.07, z0 + 48 + k, x + 0.07, z1 - 4 - k, '#ecd9d0', 0.09); }
-    const px0 = x0 + 12, px1 = x1 - 12, pz0 = z0 + 53, pz1 = z1 - 9, pm = (pz0 + pz1) / 2;
-    for (let k = 0; k < 8; k++) rect(px0 + (px1 - px0) * k / 8, pz0, px0 + (px1 - px0) * (k + 1) / 8, pz1, k % 2 ? '#4f9446' : '#5aa24e', 0.11);
-    for (const [ax, az, bx, bz] of [[px0, pz0, px1, pz0 + 0.18], [px0, pz1 - 0.18, px1, pz1], [px0, pz0, px0 + 0.18, pz1], [px1 - 0.18, pz0, px1, pz1], [cx - 0.09, pz0, cx + 0.09, pz1], [px0, pm - 9, px0 + 8, pm - 8.82], [px0, pm + 8.82, px0 + 8, pm + 9], [px0 + 8, pm - 9, px0 + 8.18, pm + 9], [px1 - 8, pm - 9, px1, pm - 8.82], [px1 - 8, pm + 8.82, px1, pm + 9], [px1 - 8.18, pm - 9, px1 - 8, pm + 9]]) rect(ax, az, bx, bz, '#f4f4ee', 0.13);
-    add1('solid', paint(new THREE.RingGeometry(4.8, 5, 36).rotateX(-PI / 2).translate(cx, H + 0.14, pm), '#f4f4ee'));
-    for (const [x, s] of [[px0, -1], [px1, 1]]) { for (const z of [pm - 3.5, pm + 3.5]) { add1('solid', B(0.16, 2.4, 0.16, x, H + 1.2, z, '#ffffff')); c.solidAdd(x, z, 0.2); } add1('solid', B(0.16, 0.16, 7.2, x, H + 2.4, pm, '#ffffff')); add1('solid', B(1, 0.06, 7, x + s * 0.5, H + 0.15, pm, '#c9ced4')); }
-    for (let z = z0 + 24; z < z1 - 4; z += 14) for (const x of [x0 + 2.5, x1 - 2.5]) tree(x, z, 0.55, true);
+  function school(cx, cz, ry) {                                             // 64 x 60 site, the street on local +z
+    const add1 = (mat, g) => add(mat, cx, cz, g), part = (w, h, d, x, y, z, col) => add1('solid', place(B(w, h, d, 0, 0, 0, col), cx, cz, ry, x, y, z)), spot = (x, z) => at(cx, cz, ry, x, z);
+    const rect = (x0, z0, x1, z1, col, up, mat = 'flat') => add1(mat, place(boxFaces(x1 - x0, 0.04, z1 - z0, [2], 1 / 6, col), cx, cz, ry, (x0 + x1) / 2, up, (z0 + z1) / 2));
+    rect(-32, -30, 32, 30, '#b9d49a', 0.05, 'lawn');
+    // front court: paving from the gate to the doors, staff parking on one side
+    rect(-8, 17, 8, 30, '#cfc6b4', 0.11); rect(-31, 17.5, -10, 30, '#c9c9c9', 0.08, 'lot');
+    for (let x = -30; x <= -12; x += 3.2) { rect(x - 0.06, 18, x + 0.06, 23, '#f0f0ea', 0.11); if (x < -13 && rnd() < 0.7) { const [px, pz] = spot(x + 1.6, 20.5); I.car.push({ x: px, y: H + 0.1, z: pz, ry, c: pick(CAR_COLS) }); c.solidAdd(px, pz, 1.2); } }
+    for (const x of [11, 18, 25]) { const [px, pz] = spot(x, 23); tree(px, pz, 0.55, true); const [bx, bz] = spot(x + 3.5, 20); prop(I.bench, bx, bz, ry, 0.8); }
+    // the classrooms, with the entrance hall and its clock in the middle
+    add1('apt', place(boxFaces(44, 9.6, 11, [0, 1, 4, 5], 1 / 12.8, '#f6f1e4'), cx, cz, ry, 0, 4.8, 11)); part(44.6, 0.5, 11.6, 0, 9.85, 11, '#9a8f7c'); solidRect(...spot(0, 11), 44, 12, ry);
+    part(11, 12, 13, 0, 6, 11, '#c96f4a'); part(11.6, 0.5, 13.6, 0, 12.2, 11, '#8f4636');
+    add1('solid', place(CYL(1.5, 1.5, 0.2, 24, 0, 0, 0, '#ffffff').rotateX(PI / 2), cx, cz, ry, 0, 10, 17.6)); part(0.14, 1.1, 0.1, 0, 10.45, 17.75, '#222222'); part(0.8, 0.14, 0.1, 0.35, 10, 17.75, '#222222');
+    part(4, 3.2, 0.2, 0, 1.6, 17.55, '#2b3a4a'); part(7, 0.3, 2.4, 0, 3.5, 18.6, '#e9e4d6');
+    { const [sx, sz] = spot(0, 17.62); bigSign(sx, 5, sz, ry, 9, 1.4, 'HARBOUR SCHOOL', null, '#ffffff', '#1f3a6b'); }
+    // behind: a basketball court and a play area
+    rect(-31, -5, 31, 4.5, '#a9a7a2', 0.09);
+    rect(-27, -4.2, -7, 3.8, '#c7744a', 0.12); for (const [x0, z0, x1, z1] of [[-27, -4.2, -7, -4], [-27, 3.6, -7, 3.8], [-27, -4.2, -26.8, 3.8], [-7.2, -4.2, -7, 3.8], [-17.1, -4.2, -16.9, 3.8]]) rect(x0, z0, x1, z1, '#f4f4ee', 0.14);
+    for (const [x, sd] of [[-26.5, 1], [-7.5, -1]]) { part(0.18, 3.2, 0.18, x, 1.6, -0.2, '#4a4f57'); part(0.1, 1, 1.6, x + sd * 0.25, 3.2, -0.2, '#f4f4f0'); c.solidAdd(...spot(x, -0.2), 0.2); }
+    for (let x = 6; x <= 27; x += 7) { const [px, pz] = spot(x, -3.6); prop(I.bench, px, pz, ry, 0.8); const [tx, tz] = spot(x + 2, 2); tree(tx, tz, 0.4, false); }
+    // the sports field: running track round a pitch
+    rect(-30, -28.5, 30, -6.5, '#b4553f', 0.09);
+    for (const k of [1, 2.2]) { for (const z of [-28.5 + k, -6.5 - k]) rect(-30 + k, z - 0.06, 30 - k, z + 0.06, '#ecd9d0', 0.11); for (const x of [-30 + k, 30 - k]) rect(x - 0.06, -28.5 + k, x + 0.06, -6.5 - k, '#ecd9d0', 0.11); }
+    for (let k = 0; k < 8; k++) rect(-26 + k * 6.5, -25, -26 + (k + 1) * 6.5, -10, k % 2 ? '#4f9446' : '#5aa24e', 0.12);
+    for (const [x0, z0, x1, z1] of [[-26, -25, 26, -24.84], [-26, -10.16, 26, -10], [-26, -25, -25.84, -10], [25.84, -25, 26, -10], [-0.08, -25, 0.08, -10]]) rect(x0, z0, x1, z1, '#f4f4ee', 0.14);
+    for (const x of [-26, 26]) { for (const z of [-20.5, -14.5]) { part(0.15, 2.2, 0.15, x, 1.1, z, '#ffffff'); c.solidAdd(...spot(x, z), 0.2); } part(0.15, 0.15, 6.2, x, 2.2, -17.5, '#ffffff'); }
+    // the fence, open at the gate and at the way into the car park
+    const fence = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), n = Math.round(len / 2.5), along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      for (let k = 0; k <= n; k++) part(0.12, 1.7, 0.12, x0 + (x1 - x0) * k / n, 0.85, z0 + (z1 - z0) * k / n, '#2f4f3a');
+      for (const y of [0.5, 1.5]) part(along ? len : 0.06, 0.1, along ? 0.06 : len, (x0 + x1) / 2, y, (z0 + z1) / 2, '#3f6a4c'); };
+    fence(-31.8, -29.8, 31.8, -29.8); fence(-31.8, -29.8, -31.8, 29.8); fence(31.8, -29.8, 31.8, 29.8); fence(-31.8, 29.8, -26, 29.8); fence(-18, 29.8, -4.5, 29.8); fence(4.5, 29.8, 31.8, 29.8);
+    for (const x of [-4.5, 4.5]) { part(0.7, 2.6, 0.7, x, 1.3, 29.6, '#c96f4a'); c.solidAdd(...spot(x, 29.6), 0.4); }
   }
   // ---- parks: kept lawn, paths that lead from the streets, a pond, a playground, a gazebo, benches, lamps and groves
   function drapeGrid(mat, x0, z0, w, d, off, col, tile = 6) {              // a patch of ground cover that follows the land
@@ -694,6 +704,8 @@ export function buildTown(c) {
     if (claim(2400, 2220, 12, 12, 0, 4, 10)) { add('solid', 2400, 2220, CYL(3, 3.6, 22, 12, 2400, H + 11, 2220, '#d9dde1')); add('glass', 2400, 2220, boxFaces(10, 5, 10, [0, 1, 4, 5], 1 / 16, '#a8d4ee').translate(2400, H + 24.5, 2220)); add('solid', 2400, 2220, B(11, 0.8, 11, 2400, H + 27.4, 2220, '#8a9199')); c.solidAdd(2400, 2220, 3.6); } }
 
   // ---------------------------------------------------------------- one-off big places
+  const mainPts = []; for (let i = 0; i < W.ROAD.N; i += 2) mainPts.push({ x: W.ROAD.X[i], z: W.ROAD.Z[i], tx: W.ROAD.TX[i], tz: W.ROAD.TZ[i], s: i * W.ROAD.ds });
+  const streets = [mainPts, ...W.SIDE_ROADS.filter((_, i) => !['ring', 'track', 'local'].includes(W.SIDE_ROADS.kinds[i])), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'ring'), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'local')];
   // everything standing off the road gets a way in: the shortest clear run from a lot to a street, laid as asphalt
   function access(cx, cz, w, d, reach = 48) {
     let best = null;
@@ -711,15 +723,34 @@ export function buildTown(c) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tri.flatMap(q => [q[0] / 8, q[2] / 8]), 2)); g.computeVertexNormals(); add('drive', x0, z0, paint(g, '#e8e8ea')); }
   }
   const civic = [];                                                        // public places, for the map
-  const once = (px, pz, w, d, fn, type, name) => { const p = findLot(px, pz, w, d); if (!p) return; const way = access(p[0], p[1], w, d, 90); fn(...p, way ? Math.round(Math.atan2(way.to[0] - p[0], way.to[1] - p[1]) / (PI / 2)) * (PI / 2) : 0); if (way) driveway(way.from, way.to, 6); if (type) civic.push({ type, name, x: p[0], z: p[1] }); };
-  for (const [x, z] of [[-330, -250], [380, -300], [-640, -420], [700, 480], [620, 1290], [1880, 880], [-2250, 380]]) once(x, z, 36, 36, (px, pz, ry) => bank(px, pz, ry), 'bank', 'Harbour Bank');
-  for (const [x, z] of [[-90, -560], [820, -40], [-860, 640], [330, 1000], [1700, -700], [2480, -300], [-600, -1330], [1500, 900], [-2150, 700]]) once(x, z, 48, 44, (px, pz) => gasStation(px, pz + 2), 'fuel', 'Drive Oil station');
-  for (const [x, z] of [[420, -120], [-520, 700], [650, -620], [-780, -880], [2000, 900], [-2300, 600], [450, 1250]]) once(x, z, 28, 36, (px, pz) => konbini(px, pz - 6));
-  for (const [x, z] of [[500, -330], [-750, 330], [700, 1330], [2000, -1850]]) once(x, z, 110, 80, (px, pz) => supermarket(px - 55, pz - 40, px + 55, pz + 40));
-  for (const [x, z] of [[180, 540], [-420, -140], [2560, -1000]]) once(x, z, 60, 40, (px, pz) => cinema(px, pz + 2), 'fun', 'Cinema');
-  for (const [x, z] of [[860, 560], [-60, 1000]]) once(x, z, 46, 34, (px, pz) => showroom(px, pz));
-  for (const [x, z] of [[760, -520], [-1000, -330], [620, 1380], [-980, -400]]) once(x, z, 90, 90, (px, pz) => school(px - 45, pz - 45, px + 45, pz + 45), 'school', 'Harbour School');
-  for (const [x, z] of [[170, -380], [-180, -400], [440, 700], [-2200, 330], [-900, -150]]) once(x, z, 70, 70, (px, pz) => park(px - 35, pz - 35, px + 35, pz + 35));
+  // A big place always stands on a street, inside a town, with its front to the road. w = frontage, d = depth.
+  // face: which way the building's builder points its front (radians); null = it can be turned any way.
+  const frontages = []; for (const road of streets) for (let i = 0; i < road.length; i += 3) frontages.push(road[i]);
+  function onStreet(px, pz, w, d, face) {
+    const near = frontages.filter(p => (p.x - px) ** 2 + (p.z - pz) ** 2 < 420 ** 2).sort((a, b) => ((a.x - px) ** 2 + (a.z - pz) ** 2) - ((b.x - px) ** 2 + (b.z - pz) ** 2));
+    for (const spread of [1.6, 3]) for (const p of near) for (const side of [-1, 1]) {
+      const l = Math.hypot(p.tx, p.tz) || 1, nx = -p.tz / l * side, nz = p.tx / l * side;
+      let ry = Math.atan2(-nx, -nz), x = p.x + nx * (10.8 + d / 2), z = p.z + nz * (10.8 + d / 2), cw = w, cd = d, cry = ry;
+      if (face !== null) {                       // builders that only work square to the map: take streets that run that way
+        const q = Math.round(ry / (PI / 2)) * (PI / 2); if (Math.abs(Math.sin(ry - q)) > 0.2 || Math.cos(q - face) < 0.9) continue;
+        ry = q; cry = 0; if (Math.abs(Math.sin(face)) > 0.5) { cw = d; cd = w; }
+        x = p.x - Math.sin(q) * (12.5 + d / 2); z = p.z - Math.cos(q) * (12.5 + d / 2);
+      }
+      const district = W.districtAt(x, z); if (!district || district.kind === 'airfield') continue;
+      if (claim(x, z, cw, cd, cry, spread, 9.4)) return { x, z, ry, road: [p.x + nx * 5, p.z + nz * 5], door: [x - nx * (d / 2 - 1), z - nz * (d / 2 - 1)] };
+    }
+    return null;
+  }
+  // w is along the street and d away from it
+  const once = (px, pz, w, d, face, fn, type, name, wide = 6) => { const p = onStreet(px, pz, w, d, face); if (!p) return; fn(p.x, p.z, p.ry); driveway(p.door, p.road, wide); if (type) civic.push({ type, name, x: p.x, z: p.z }); };
+  for (const [x, z] of [[760, -520], [-950, -330], [620, 1330], [1950, 920]]) once(x, z, 64, 60, null, school, 'school', 'Harbour School', 8);
+  for (const [x, z] of [[-330, -250], [380, -300], [-640, -420], [700, 480], [620, 1290], [1880, 880], [-2250, 380]]) once(x, z, 32, 26, null, bank, 'bank', 'Harbour Bank', 12);
+  for (const [x, z] of [[500, -330], [-750, 330], [700, 1330], [2000, -1850]]) once(x, z, 70, 84, -PI / 2, (px, pz) => supermarket(px - 42, pz - 35, px + 42, pz + 35));
+  for (const [x, z] of [[180, 540], [-420, -140], [1850, 950]]) once(x, z, 58, 40, PI, (px, pz) => cinema(px, pz + 2), 'fun', 'Cinema');
+  for (const [x, z] of [[-90, -560], [820, -40], [-860, 640], [330, 1000], [1900, -1860], [-2300, 450], [-600, -1330], [1500, 900], [-520, 1320]]) once(x, z, 48, 44, 0, (px, pz) => gasStation(px, pz + 2), 'fuel', 'Drive Oil station', 14);
+  for (const [x, z] of [[420, -120], [-520, 700], [650, -620], [-780, -880], [2000, 900], [-2300, 600], [450, 1250]]) once(x, z, 28, 36, 0, (px, pz) => konbini(px, pz - 6), null, null, 10);
+  for (const [x, z] of [[860, 560], [-60, 1000]]) once(x, z, 46, 34, PI, (px, pz) => showroom(px, pz));
+  for (const [x, z] of [[170, -380], [-180, -400], [440, 700], [-2200, 330], [-900, -150]]) { const p = findLot(x, z, 70, 70); if (!p) continue; park(p[0] - 35, p[1] - 35, p[0] + 35, p[1] + 35); const way = access(p[0], p[1], 70, 70, 90); if (way) driveway(way.from, way.to, 3); }
 
   // ---------------------------------------------------------------- homes
   const homes = [houseGeo('#e6ddc9', '#8a4b3a', 8, 7, 3.2, true), houseGeo('#a8684c', '#454a52', 8, 7, 5.6), houseGeo('#b9c1c4', '#4a4743', 8, 7, 3.2, true), houseGeo('#8a5a3a', '#e8edf2', 8, 7, 3.6), houseGeo('#d3a273', '#9a5f3e', 8, 7, 3.4),
@@ -773,8 +804,6 @@ export function buildTown(c) {
   }
 
   // ---------------------------------------------------------------- buildings along every road of every district
-  const mainPts = []; for (let i = 0; i < W.ROAD.N; i += 2) mainPts.push({ x: W.ROAD.X[i], z: W.ROAD.Z[i], tx: W.ROAD.TX[i], tz: W.ROAD.TZ[i], s: i * W.ROAD.ds });
-  const streets = [mainPts, ...W.SIDE_ROADS.filter((_, i) => !['ring', 'track', 'local'].includes(W.SIDE_ROADS.kinds[i])), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'ring'), ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] === 'local')];
   // one frontage lot: p on the road, side = which side. Returns the length used along the road.
   const recent = [];
   function frontage(kind, p, side) {
