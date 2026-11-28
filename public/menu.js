@@ -15,7 +15,7 @@ export function initMenu({ items, spots, pages, onMap, onOpen, onClose }) {
   };
   function render() {
     if (!box || !tabs || !body) return;
-    tabs.textContent = ''; for (const [id, title] of TABS) tabs.appendChild(button(title, () => { if (id === 'map') { close(); onMap(); } else show(id); }, id === tab ? 'on' : ''));
+    tabs.textContent = ''; for (const [id, title] of TABS) { const b = button(title, () => { if (id === 'map') { close(); onMap(); } else show(id); }, id === tab ? 'on' : ''); b.dataset.tab = id; tabs.appendChild(b); }
     if (money) money.textContent = $('money')?.textContent || '';
     const keep = body.scrollTop, same = body.dataset.tab === tab; body.textContent = ''; body.dataset.tab = tab;
     if (tab === 'settings' || tab === 'keys') pages[tab](body);

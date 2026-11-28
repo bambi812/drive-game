@@ -2,35 +2,41 @@
 const $ = id => document.getElementById(id);
 export function initHud() {
   const cv = $('gauge'), g = cv && cv.getContext('2d'); let mph = localStorage.getItem('units') === 'mph';
-  const W = 360, H = 230;
+  const W = 320, H = 320, C = 160, FROM = Math.PI * 0.75, SWEEP = Math.PI * 1.5;
   if (cv) cv.addEventListener('click', () => toggleUnits());
   function toggleUnits() { mph = !mph; localStorage.setItem('units', mph ? 'mph' : 'kmh'); }
   const setUnits = v => { mph = !!v; };
-  // speedometer: outlined numbers straight on the picture, a segmented rev bar underneath, gear and assist marks
+  // speedometer: a round dial with the revs as an arc, the speed in the middle, gear above it and the assists below
   let drawnAt = 0;
-  const FONT = '"Bahnschrift Condensed","Bahnschrift","Arial Narrow",system-ui,sans-serif';
-  const text = (t, x, y, size, color, align = 'right', weight = 700) => { g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.lineWidth = Math.max(3, size / 12); g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y); };
-  const quad = (x, y, w, h, color, skew = 5) => { g.fillStyle = color; g.beginPath(); g.moveTo(x + skew, y); g.lineTo(x + w + skew, y); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); g.fill(); };
+  const FONT = '"Segoe UI Variable Display","Segoe UI",Roboto,system-ui,sans-serif';
+  const text = (t, x, y, size, color, weight = 600) => { g.font = `${weight} ${size}px ${FONT}`; g.textAlign = 'center'; g.fillStyle = color; g.fillText(t, x, y); };
+  const arc = (r, from, to, width, color) => { if (to <= from) return; g.lineWidth = width; g.strokeStyle = color; g.beginPath(); g.arc(C, C, r, FROM + SWEEP * from, FROM + SWEEP * to); g.stroke(); };
   function draw(c, S, flags, now) {
-    if (!g || now - drawnAt < 33) return; drawnAt = now; g.clearRect(0, 0, W, H); g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
-    const max = Math.ceil(S.redline / 1000) * 1000, n = Math.max(0, Math.min(1, c.rpm / max)), redN = S.redline / max, flash = (c.lim || c.rpm > S.redline * 0.975) && Math.floor(now / 70) % 2 === 0;
-    const back = g.createRadialGradient(270, 175, 20, 270, 175, 190); back.addColorStop(0, 'rgba(0,0,0,.42)'); back.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = back; g.fillRect(0, 0, W, H);
-    text(String(Math.round(c.kmh * (mph ? 0.621371 : 1))), 288, 168, 112, '#ffffff');
-    text(mph ? 'MPH' : 'KM/H', 296, 168, 19, '#c9ccd2', 'left');
+    if (!g || now - drawnAt < 33) return; drawnAt = now; g.clearRect(0, 0, W, H); g.textBaseline = 'alphabetic'; g.lineCap = 'butt';
+    const max = Math.ceil(S.redline / 1000) * 1000, n = Math.max(0, Math.min(1, c.rpm / max)), redN = S.redline / max - 0.05, flash = (c.lim || c.rpm > S.redline * 0.975) && Math.floor(now / 70) % 2 === 0;
+    g.fillStyle = 'rgba(14,18,26,.8)'; g.beginPath(); g.arc(C, C, 156, 0, 6.2832); g.fill();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.12)'; g.stroke();
+    arc(138, 0, redN, 12, 'rgba(255,255,255,.1)'); arc(138, redN, 1, 12, 'rgba(255,90,103,.32)');
+    arc(138, 0, Math.min(n, redN), 12, flash ? '#ffffff' : '#3d82f6'); arc(138, redN, n, 12, flash ? '#ffffff' : '#ff5a67');
+    for (let k = 0, N = max / 1000; k <= N; k++) {
+      const a = FROM + SWEEP * k / N, cos = Math.cos(a), sin = Math.sin(a);
+      g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(C + cos * 126, C + sin * 126); g.lineTo(C + cos * 118, C + sin * 118); g.stroke();
+      text(String(k), C + cos * 104, C + sin * 104 + 5, 14, k / N >= redN ? '#ff8a93' : 'rgba(238,241,247,.55)');
+    }
+    if (flags.boost > 0.05) arc(148, 0, Math.min(1, flags.boost), 4, '#ff8a3d');
     const gear = c.gear < 0 ? 'R' : (Math.abs(c.u) < 0.4 && c.gear === 1 && flags.thr < 0.05 ? 'N' : String(c.gear));
-    text(gear, 296, 132, 52, flash ? '#e0464f' : '#f2b93b', 'left');
-    for (let k = 0, N = 30; k < N; k++) { const f = (k + 0.5) / N, lit = f <= n, red = f >= redN - 0.05; quad(40 + k * 10, 182, 7, 12, lit ? (flash ? '#ffffff' : red ? '#e0464f' : '#f4f4f2') : red ? 'rgba(224,70,79,.35)' : 'rgba(255,255,255,.18)'); }
-    if (flags.boost > 0.05) quad(40, 199, 300 * flags.boost, 4, '#ff8a3d', 2);
-    const chip = (label, x, on, hot) => text(label, x, 222, 15, !on ? 'rgba(255,255,255,.28)' : hot ? '#f2b93b' : '#ffffff');
-    chip('ESC', 345, flags.esc, c.escOn); chip('TCS', 310, flags.tcs, c.tcsOn); chip('ABS', 276, flags.abs, c.absOn);
-    text(flags.manual ? 'MANUAL' : 'AUTO', 240, 222, 15, flags.manual ? '#f2b93b' : '#c9ccd2');
+    text(gear, C, 108, 30, flash ? '#ff5a67' : '#f6b948', 700);
+    text(String(Math.round(c.kmh * (mph ? 0.621371 : 1))), C, 188, 76, '#ffffff', 700);
+    text(mph ? 'MPH' : 'KM/H', C, 210, 14, '#939cae', 700);
     const car = flags.car || {}, tick = (now % 760) < 400;
-    if ((car.blink === 1 || car.hazard) && tick) text('\u25C0', 130, 78, 24, '#72cc72', 'center');
-    if ((car.blink === -1 || car.hazard) && tick) text('\u25B6', 270, 78, 24, '#72cc72', 'center');
-    if (car.engine === false) text('ENGINE OFF', 338, 70, 17, '#e0464f');
-    else if (car.park) text('PARKED', 338, 70, 17, '#e0464f');
-    else if (car.cruise) text('CRUISE ' + Math.round(car.cruise * (mph ? 2.237 : 3.6)), 338, 70, 17, '#5db6e5');
-    if (car.lights) text('LIGHTS', 100, 78, 15, '#5db6e5', 'center');
+    if ((car.blink === 1 || car.hazard) && tick) text('\u25C0', 112, 104, 20, '#52d98b');
+    if ((car.blink === -1 || car.hazard) && tick) text('\u25B6', 208, 104, 20, '#52d98b');
+    if (car.engine === false) text('ENGINE OFF', C, 240, 15, '#ff5a67', 700);
+    else if (car.park) text('PARKED', C, 240, 15, '#ff5a67', 700);
+    else if (car.cruise) text('CRUISE ' + Math.round(car.cruise * (mph ? 2.237 : 3.6)), C, 240, 15, '#62b9ee', 700);
+    else text((flags.manual ? 'MANUAL' : 'AUTO') + (car.lights ? '  \u00B7  LIGHTS' : ''), C, 240, 13, flags.manual ? '#f6b948' : '#939cae', 700);
+    const chip = (label, x, on, hot) => text(label, x, 266, 13, !on ? 'rgba(255,255,255,.22)' : hot ? '#f6b948' : '#eef1f7', 700);
+    chip('ABS', C - 38, flags.abs, c.absOn); chip('TCS', C, flags.tcs, c.tcsOn); chip('ESC', C + 38, flags.esc, c.escOn);
   }
   return { draw, toggleUnits, setUnits };
 }
