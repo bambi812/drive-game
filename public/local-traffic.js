@@ -47,7 +47,7 @@ function timetable(lane, v, stops, start) {
   for (let pass = 0; pass < 2; pass++) { for (let i = n - 1; i >= 0; i--) lim[i] = Math.min(lim[i], Math.sqrt(lim[i + 1] ** 2 + 2 * 2.4 * ds)); for (let i = 1; i <= n; i++) lim[i] = Math.min(lim[i], Math.sqrt(lim[i - 1] ** 2 + 2 * 1.8 * ds)); lim[n] = lim[0] = Math.min(lim[0], lim[n]); }
   const run = k => {
     const ta = new Float64Array(n + 1), td = new Float64Array(n + 1); let t = 0;
-    for (let i = 0; i <= n; i++) { ta[i] = t; const st = halt.get(i); if (st) t += waitAt(st.sig, st.group, start + t); td[i] = t; if (i < n) t += ds / ((lim[i] + lim[i + 1]) / 2 * k); }
+    for (let i = 0; i <= n; i++) { ta[i] = t; const st = halt.get(i); if (st) t += st.sig ? waitAt(st.sig, st.group, start + t) : st.dwell; td[i] = t; if (i < n) t += ds / ((lim[i] + lim[i + 1]) / 2 * k); }
     return { ta, td, total: t };
   };
   if (!halt.size) return { ...run(1), n, ds };
@@ -62,6 +62,32 @@ export function along(T, tau, o) {
   let lo = 0, hi = T.n; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T.ta[m] <= tau) lo = m; else hi = m; }
   if (tau <= T.td[lo]) { o.q = lo * T.ds; o.v = 0; return o; }
   const span = T.ta[lo + 1] - T.td[lo] || 1; o.q = (lo + Math.min(1, (tau - T.td[lo]) / span)) * T.ds; o.v = T.ds / span; return o;
+}
+
+// bus routes: the longer streets in town. A bus drives the same loop as the cars but stands at its stops, pulled in to the
+// kerb. Returns the stops as places [{x, y, z, fx, fz (the way the bus faces)}].
+const DWELL = 9, PULL = 14, ASIDE = 1.15, ROUTES = 16;
+function addBuses(lanes) {
+  const places = [], o = {};
+  const town = lanes.filter(l => l.len > 220 && W.districtAt(l.mid.x, l.mid.z, 1.05)).sort((a, b) => b.len - a.len).slice(0, ROUTES);
+  town.forEach((lane, n) => {
+    const stops = [];
+    for (const from of [0, lane.len + ARC]) {                                 // one way, then back
+      let last = -1e9;
+      for (let q = from + 45; q < from + lane.len - 45; q += 6) {
+        if (q - last < 230 || lane.stops.some(s => Math.abs(s.q - q) < 34)) continue;
+        place(lane, q, o);
+        const kx = o.x - o.fz * 3.9, kz = o.z + o.fx * 3.9;                   // where the shelter would stand, on the pavement
+        if (!W.districtAt(o.x, o.z, 1.0) || W.anyRoadDist(kx, kz, 12) < 6.15 || W.roadQuery(o.x, o.z, 24).d < 16) continue;
+        if (places.some(p => Math.hypot(p.x - o.x, p.z - o.z) < 60)) continue;
+        places.push({ x: o.x, y: o.y, z: o.z, fx: o.fx, fz: o.fz, route: n + 1 }); stops.push({ q, dwell: DWELL }); last = q;
+      }
+    }
+    if (!stops.length) return;
+    const start = n * 5.3, T = timetable(lane, Math.min(lane.v, 10), [...lane.stops, ...stops].sort((a, b) => a.q - b.q), start);
+    lane.bus = { T, stops, cars: [0, 0.5].map((f, k) => ({ o: start + f * T.total, id: 100000 + n * 2 + k, color: (n * 3 + 1) % 8, model: n % 2 })) };
+  });
+  return places;
 }
 
 export function buildLanes() {
@@ -103,6 +129,7 @@ export function buildLanes() {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of best) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
     lanes.push(Object.assign(lane, { T, stops, v, x0, x1, z0, z1, mid }));
   });
+  lanes.busStops = addBuses(lanes);
   return lanes;
 }
 
@@ -114,11 +141,20 @@ export function createLocalTraffic() {
   const progress = (lane, c, t) => { const L = lane.T.total; along(lane.T, (((t - c.o - (c.lead || c).lag) % L) + L) % L, at); at.q = (at.q - c.trail + lane.loop) % lane.loop; return at; };
   const where = (lane, c, t) => { progress(lane, c, t); place(lane, Math.min(at.q, lane.loop - 1e-3), o); o.x += -o.fz * c.aside; o.z += o.fx * c.aside; return at.v; };
   return {
-    lanes, where, progress,
-    update(t, dt, cam, me, range, amount, draw) {
+    lanes, where, progress, busStops: lanes.busStops,
+    // where a bus is at time t, into the same shape as a car (pulled in to the kerb at its stops)
+    bus(lane, b, t, p) {
+      const T = lane.bus.T; along(T, (((t - b.o) % T.total) + T.total) % T.total, at); place(lane, Math.min(at.q, lane.loop - 1e-3), p);
+      let near = PULL; for (const s of lane.bus.stops) near = Math.min(near, Math.abs(s.q - at.q));
+      const k = 1 - near / PULL, side = ASIDE * k * k * (3 - 2 * k); p.x += -p.fz * side; p.z += p.fx * side; p.v = at.v; return p;
+    },
+    update(t, dt, cam, me, range, amount, draw, drawBus) {
       if (amount <= 0) return;
+      const buses = [];
       for (const lane of lanes) {
         if (cam.x < lane.x0 - range || cam.x > lane.x1 + range || cam.z < lane.z0 - range || cam.z > lane.z1 + range) continue;
+        buses.length = 0;
+        if (lane.bus) for (const b of lane.bus.cars) { const p = this.bus(lane, b, t, {}); buses.push(p); if (drawBus && Math.hypot(p.x - cam.x, p.z - cam.z) < range) drawBus(b, p, p.v); }
         for (const c of lane.cars) {
           let v = where(lane, c, t);
           const dx = o.x - cam.x, dz = o.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > range * range) { c.show = null; if (!c.lead) c.lag = 0; continue; }
@@ -128,7 +164,8 @@ export function createLocalTraffic() {
           // wait behind the player instead of driving through; afterwards make the time up gently
           const px = me.x - o.x, pz = me.z - o.z, ahead = px * o.fx + pz * o.fz, side = Math.abs(px * -o.fz + pz * o.fx);
           const first = c.lead || c;                                            // the whole queue waits with whoever is blocked
-          if (ahead > 0 && ahead < 11 && side < 2.2) { first.lag += dt; first.held = t; v = 0; }
+          const behindBus = buses.some(b => { const bx = b.x - o.x, bz = b.z - o.z, a = bx * o.fx + bz * o.fz; return a > 0 && a < 12 && Math.abs(bx * -o.fz + bz * o.fx) < 2.2 && b.fx * o.fx + b.fz * o.fz > 0.5; });
+          if (behindBus || (ahead > 0 && ahead < 11 && side < 2.2)) { first.lag += dt; first.held = t; v = 0; }
           else if (!c.lead && c.lag > 0 && t - c.held > 0.25) c.lag = Math.max(0, c.lag - dt * 0.25);
           draw(c, o, v);
         }

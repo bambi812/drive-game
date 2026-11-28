@@ -14,11 +14,12 @@ import { buildTown } from './town.js';
 import { buildPromenade } from './promenade.js';
 import { createWalker, makeCharacter } from './walker.js';
 import { makeTrafficTypes } from './traffic-models.js';
-import { createRealTraffic } from './traffic-real.js';
+import { createRealTraffic, TRAFFIC_MODELS } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
 import { buildStreets } from './streets.js';
+import { createPavements } from './pavements.js';
 import { createInteriors } from './interiors.js';
 import { SIGNALS, STOP } from './signals.js';
 import { createPedestrianView } from './pedestrians-view.js';
@@ -243,9 +244,9 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   const plain = asphaltTextures(true), asphalt = new THREE.MeshStandardMaterial({ map: plain.map, roughnessMap: plain.rough, roughness: 1, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   buildJunctions({ scene, roads, asphalt, clear: SIGNALS.map(s => ({ x: s.x, z: s.z, r: STOP + 0.4 })), paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
 // pavements with a kerb along every road inside a district, and zebra crossings where one stops at a side street
-const WALKS = [], KERBS = [];
+const WALKS = [], KERBS = [], pavements = createPavements();
 { const walkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8f9092'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 150 + Math.random() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speckle(g, w, h, 700, .12); });
-  const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95, side: THREE.DoubleSide }), zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95, side: THREE.DoubleSide }); pavements.material = walkMat; const zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   const cells = new Map(), cell = (mat, x, z) => { const k = mat + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { mat, pos: [], uv: [], idx: [] }); return c; };
   const quad = (c, v) => { const o = c.pos.length / 3; for (const [x, y, z] of v) { c.pos.push(x, y, z); c.uv.push(x / 2.4, z / 2.4); } c.idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); };
   const main = []; for (let i = 0; i <= ROAD.N; i += 2) { const k = i % ROAD.N; main.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k], tx: ROAD.TX[k], tz: ROAD.TZ[k] }); }
@@ -263,7 +264,7 @@ const WALKS = [], KERBS = [];
         const open = l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; };
         let outer = 0; if (p.w > 0 && open(inner)) { outer = inner; while (outer < p.w - 0.01 && open(Math.min(p.w, outer + 0.7))) outer = Math.min(p.w, outer + 0.7); }
         const free = outer > inner + 1.3; p.edge ||= {}; p.edge[side] = outer;
-        if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.edge[side]; quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
+        if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.edge[side]; const top = [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]; quad(c, top); pavements.add(top);
           quad(c, [at(prev, side * inner, -0.05), at(prev, side * inner, 0.11), at(p, side * inner, -0.05), at(p, side * inner, 0.11)]); quad(c, [at(prev, side * po, -0.3), at(prev, side * po, 0.11), at(p, side * outer, -0.3), at(p, side * outer, 0.11)]); }
         // the pavement stops here: paint a crossing a few metres back
         if (side > 0 && !free && prev && p.w && i > 5 && i - lastZebra > 11) { const q = dense[i - 3]; lastZebra = i; if (q.w && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15 && !SIGNALS.some(s => Math.hypot(s.x - q.x, s.z - q.z) < 22)) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
@@ -344,9 +345,13 @@ const lampGeo = merge([paint(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 6).trans
 const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
 townTaken = town.taken; addPlaces(town.civic);
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
-const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS) });
-const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
+const localTraffic = createLocalTraffic();     /* before the people and the streets: they need the bus stops */
+const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS, localTraffic.busStops) });
+const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, busStops: localTraffic.busStops, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
+{ const slabs = pavements.level(town.fronts), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
+  for (const q of slabs) { const o = pos.length / 3; for (const [x, y, z] of q) { pos.push(x, y, z); uv.push(x / 2.4, z / 2.4); } idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, pavements.material); m.receiveShadow = true; scene.add(m); }
 const interiors = createInteriors({ scene, template: promenade.template, fronts: town.fronts });
 const cityLots = town.lots;
 {
@@ -854,7 +859,7 @@ const trafTypes = makeTrafficTypes(merge).map(t => {
   const body = new THREE.InstancedMesh(t.body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.45, envMap: envTex, envMapIntensity: 0.7 }), 128), lights = new THREE.InstancedMesh(t.lights, new THREE.MeshBasicMaterial({ vertexColors: true }), 128);
   for (const m of [body, lights]) { m.frustumCulled = false; m.count = 0; scene.add(m); } body.castShadow = true; return { body, lights, n: 0 }; });
 const trafCol = new THREE.Color();   // traffic is always on: the server simulates 48 cars for everyone
-const localTraffic = createLocalTraffic(); let clockSkew = null;          // server clock minus performance.now(), so everyone sees the same cars
+let clockSkew = null;          // server clock minus performance.now(), so everyone sees the same cars
 const realTraffic = createRealTraffic({ scene, loader, envTex });   // near traffic: real everyday car models (traffic-real.js)
 
 // gates for speed traps and drift zones (posts + beam + banner across the road)
@@ -954,13 +959,17 @@ function netFrame(dt, c) {
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);
     drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR, -Math.atan(p.slope), car.lead ? realTraffic.shortFor(car.id) : undefined);
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 1400);
+  }, (bus, p, v) => {
+    const yawT = Math.atan2(p.fx, p.fz); bus.spin = ((bus.spin || 0) + v * dt / 0.5) % (Math.PI * 2);
+    drawTrafficCar(bus.id, p.x, p.y, p.z, yawT, bus.color, 3, bus.spin, nearR, -Math.atan(p.slope), BUS_MODELS[bus.model]);
+    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 8 && Math.abs(p.z - c.z) < 8 && Math.abs(p.y - c.y) < 2.5) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 9000);
   });
   // parked cars last, so the moving traffic gets the models and the instances first
   { let near = 0; streetLife.update(camera.position, 260 * settings.drawDistance, p => { const close = near < 24 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 42 * settings.drawDistance; if (close) near++; drawTrafficCar(p.model, p.x, p.y, p.z, p.yaw, p.color, p.model % 4, 0, close ? 1e9 : 0, 0, p.model); }); }
   realTraffic.end();
   for (const k of trafTypes) { k.body.count = k.lights.count = k.n; k.body.instanceMatrix.needsUpdate = k.lights.instanceMatrix.needsUpdate = true; if (k.body.instanceColor) k.body.instanceColor.needsUpdate = true; }
 }
-const camAhead = new THREE.Vector3();
+const camAhead = new THREE.Vector3(), BUS_MODELS = ['erga', 'townbus'].map(id => TRAFFIC_MODELS.findIndex(m => m.id === id));
 // one traffic car: near, a real car model (the same one for this car on every client); far, or while it downloads, the simple shape
 function drawTrafficCar(i, x, y, z, yaw, color, type, spin, nearR, pitch = 0, model = realTraffic.modelFor(i)) {
   const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz);
@@ -1260,7 +1269,7 @@ function holdCar(c) {
 // a hidden tab does not simulate: stop the car so it does not shoot off on return, and tell the others it is standing
 document.addEventListener('visibilitychange', () => { if (!document.hidden || !player.st) return; freezeCar(player.st); const c = player.st; if (net.sock && net.joined && net.inWorld) net.sock.emit('state', { x: c.x, y: c.y, z: c.z, yaw: c.yaw, u: 0, v: 0, r: 0, ft: footState() }); });
 // ---- on foot: V gets out of the (stopped) car and back in; the car stays where it was left
-walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: (x, z) => promenade.floorAt(x, z) ?? interiors.floorAt(x, z), indoorAt: promenade.indoorAt, bounds: BOUNDS, rooms: interiors });
+walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: (x, z) => promenade.floorAt(x, z) ?? interiors.floorAt(x, z) ?? pavements.heightAt(x, z), indoorAt: promenade.indoorAt, bounds: BOUNDS, rooms: interiors });
 let me3d = null, engineWas = true, footInp = { fwd: 0, strafe: 0, turn: 0, run: false };
 const footState = () => (walker?.active ? [walker.x, walker.y, walker.z, walker.yaw, walker.speed].map(n => Math.round(n * 100) / 100) : undefined);
 function toggleFoot() {

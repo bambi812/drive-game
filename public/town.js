@@ -883,17 +883,20 @@ export function buildTown(c) {
 
   // ---------------------------------------------------------------- street furniture inside the districts
   const wires = [], stripes = [], lights = [];
+  const doors = new Map(), doorCell = (x, z) => Math.floor(x / 10) * 8192 + Math.floor(z / 10);
+  for (const f of fronts) { const x = f.fx + Math.cos(f.ry) * f.door + Math.sin(f.ry) * 1.6, z = f.fz - Math.sin(f.ry) * f.door + Math.cos(f.ry) * 1.6, k = doorCell(x, z); let l = doors.get(k); if (!l) doors.set(k, l = []); l.push([x, z]); }
+  const doorAt = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [dx, dz] of doors.get(doorCell(x + i * 10, z + j * 10)) || []) if (Math.hypot(dx - x, dz - z) < 3.4) return true; return false; };
   for (let k = 0; k < streets.length; k++) {
     let along = 0, prev = null, tree = 8, pole = 20, extra = 40, last = null, step = 0;
     for (const p of streets[k]) {
       if (prev) along += Math.hypot(p.x - prev.x, p.z - prev.z); prev = p;
       const d = W.districtAt(p.x, p.z, 1.05); if (!d || d.kind === 'airfield' || W.carve(p.x, p.z) > 0.5) { last = null; continue; }
-      const side = off => [p.x - p.tz * off, p.z + p.tx * off], clear = (x, z) => !taken(x, z) && W.anyRoadDist(x, z, 12) > 7.6;
+      const side = off => [p.x - p.tz * off, p.z + p.tx * off], clear = (x, z) => !taken(x, z) && W.anyRoadDist(x, z, 12) > 7.6 && !doorAt(x, z);
       const heading = Math.atan2(p.tx, p.tz);
       if (along >= tree) { tree = along + 21; for (const s of [-1, 1]) { const [x, z] = side(s * 8.8); if (clear(x, z)) { (d.kind === 'resort' || d.kind === 'casino' || d.kind === 'desert' || d.kind === 'villas' ? I.palm : d.kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.15, z, ry: R(0, 6), sx: R(0.4, 0.55) }); c.solidAdd(x, z, 0.35); } } }
       if (along >= pole) { pole = along + 30; const [x, z] = side(9.6); if (clear(x, z)) { H = W.terrainH(x, z); prop(I.pole, x, z, heading, 0.18); if (last && Math.hypot(last[0] - x, last[1] - z) < 40) wires.push([last, [x, z, H]]); last = [x, z, H]; } else last = null; }
       if (along >= extra) { extra = along + R(35, 70); const s = rnd() < 0.5 ? -1 : 1, [x, z] = side(s * 8.2); if (clear(x, z)) { H = W.terrainH(x, z); const face = heading - s * PI / 2; const kindI = step++ % 5;
-        if (kindI === 0) prop(I.busstop, x, z, face, 0.9); else if (kindI === 1) prop(I.bench, x, z, face, 0.8); else if (kindI === 2) prop(I.post, x, z, face, 0.3); else if (kindI === 3) prop(I.vendR, x, z, face, 0.55); else prop(I.planter, x, z, heading, 0.5); } }
+        if (kindI === 0 || kindI === 1) prop(I.bench, x, z, face, 0.8); else if (kindI === 2) prop(I.post, x, z, face, 0.3); else if (kindI === 3) prop(I.vendR, x, z, face, 0.55); else prop(I.planter, x, z, heading, 0.5); } }
     }
   }
   // crosswalks and traffic lights where an arm meets a roundabout

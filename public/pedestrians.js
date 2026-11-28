@@ -11,7 +11,7 @@ const LIVELY = new Set(['downtown', 'shopping', 'food', 'oldtown', 'casino', 'bu
 const CELL = 60, key = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL);
 
 // walks: stretches of pavement, each a list of {x, y, z, ox, oz (towards the buildings), wide}
-export function createPedestrians(walks) {
+export function createPedestrians(walks, waits = []) {
   let seed = 2024; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const grid = new Map(), file = p => { const k = key(p.mx, p.mz); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(p); };
   const person = extra => ({ look: (rnd() * 1000) | 0, height: 0.93 + rnd() * 0.12, phase: rnd() * 6.28, o: 0, lat: 0, ...extra });
@@ -38,6 +38,12 @@ export function createPedestrians(walks) {
         for (let k = 0; k < size; k++) { const a = turn + k * 6.2832 / size; file(person({ stand: true, x: cx + Math.sin(a) * 0.55, y: at.y, z: cz + Math.cos(a) * 0.55, fx: -Math.sin(a), fz: -Math.cos(a), mx: cx, mz: cz, doing: k === 2 ? 'phone' : 'chat' })); }
       }
     }
+  }
+  // a few people waiting at each bus stop, under the shelter, watching the road
+  for (const b of waits) {
+    const rx = -b.fz, rz = b.fx, n = 1 + Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) { const a = -1.4 + k * 1.15 + rnd() * 0.3, out = 3.9 + rnd() * 0.4, x = b.x + b.fx * a + rx * out, z = b.z + b.fz * a + rz * out;
+      file(person({ stand: true, x, y: b.y + 0.11, z, fx: -rx, fz: -rz, mx: x, mz: z, doing: rnd() < 0.45 ? 'phone' : 'look' })); }
   }
   // people waiting at the lights and crossing while the cars stand
   for (const sig of SIGNALS) for (const arm of crossingArms(sig)) {
