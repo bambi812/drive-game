@@ -51,8 +51,7 @@ const TABS = [
   ['Camera', [['camDist', 'Distance', 'range', 0.7, 1.8, 0.05], ['camHeight', 'Height', 'range', 0.6, 1.8, 0.05], ['fov', 'Field of view', 'range', -12, 20, 1], ['camShake', 'Shake', 'range', 0, 2, 0.1]]],
   ['Sound', [['volume', 'Master volume', 'range', 0, 1, 0.05], ['engineVol', 'Engine and tyres', 'range', 0, 1.5, 0.05], ['othersVol', 'Other cars', 'range', 0, 1.5, 0.05], ['hornVol', 'Horn', 'range', 0, 1, 0.05], ['navVoice', 'Navigation voice', 'toggle']]],
   ['Driving', [['arcade', 'Arcade handling', 'toggle'], ['abs', 'ABS', 'toggle'], ['tcs', 'Traction control (TCS)', 'toggle'], ['esc', 'Stability control (ESC)', 'toggle'], ['countersteer', 'Steering assist', 'toggle'], ['manual', 'Manual gearbox', 'toggle'], ['launchControl', 'Launch control (manual: brake + throttle)', 'toggle'], ['tyreHeat', 'Tyre temperature', 'toggle'], ['steerSens', 'Steering speed', 'range', 0.5, 1.8, 0.05], ['mph', 'Miles per hour', 'toggle']]],
-  ['Keys', null],
-  ['Game', [['traffic', 'Traffic', 'toggle'], ['trafficCount', 'Number of cars', 'range', 0, 48, 1], ['damageDrive', 'Damage affects driving', 'toggle'], ['showHitbox', 'Show collision box', 'toggle'], ['showHud', 'Speedometer and panels', 'toggle'], ['showMinimap', 'Minimap', 'toggle'], ['showTeleport', 'Teleport box', 'toggle']]],
+  ['Game', [['traffic', 'Traffic', 'toggle'], ['trafficCount', 'Number of cars', 'range', 0, 48, 1], ['damageDrive', 'Damage affects driving', 'toggle'], ['showHitbox', 'Show collision box', 'toggle'], ['showHud', 'Speedometer and panels', 'toggle'], ['showMinimap', 'Minimap', 'toggle']]],
 ];
 // the key help on the start screen, the Esc menu and the map, written from the current bindings
 export function renderKeyHints(keys) {
@@ -61,9 +60,16 @@ export function renderKeyHints(keys) {
   for (const box of document.querySelectorAll('[data-hints]')) { box.textContent = ''; rows.forEach(([key, text], i) => { const b = document.createElement('b'); b.textContent = key; box.append(b, ' ' + text + (i === 2 ? '' : '   ')); if (i === 2) box.appendChild(document.createElement('br')); }); }
   for (const el of document.querySelectorAll('[data-mapkey]')) el.textContent = k('map');
 }
-// state: {s, keys}; onChange(name) applies a setting
-export function initSettings(state, onChange) {
-  const box = $('settings'); let tab = 0, waiting = null;
+// the key page: bindings grouped by what they are for
+const KEY_GROUPS = [
+  ['Driving', ['throttle', 'brake', 'left', 'right', 'handbrake', 'reset']],
+  ['Camera and world', ['camera', 'lookBack', 'map', 'interact', 'onFoot', 'leaveRace']],
+  ['Car', ['engine', 'lights', 'blinkLeft', 'blinkRight', 'hazards', 'horn', 'parkBrake', 'cruise']],
+  ['Gearbox and assists', ['gearbox', 'shiftUp', 'shiftDown', 'abs', 'tcs', 'esc', 'countersteer']],
+];
+// state: {s, keys}; onChange(name) applies a setting; redraw() repaints the pause screen
+export function initSettings(state, onChange, redraw) {
+  let cat = 0, waiting = null;
   const save = () => { localStorage.setItem('settings2', JSON.stringify(state.s)); localStorage.setItem('keys2', JSON.stringify(state.keys)); renderKeyHints(state.keys); };
   renderKeyHints(state.keys);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -71,31 +77,31 @@ export function initSettings(state, onChange) {
   const set = (name, value) => { state.s[name] = value; save(); onChange(name); };
   function row([name, label, type, a, b, step]) {
     const r = el('div', 'srow'); r.appendChild(el('span', '', label));
-    if (type === 'toggle') r.appendChild(button(state.s[name] ? 'On' : 'Off', 'stog' + (state.s[name] ? ' on' : ''), () => { set(name, !state.s[name]); render(); }));
-    else if (type === 'select') { const wrap = el('div', 'sseg'); for (const [v, t] of a) wrap.appendChild(button(t, state.s[name] === v ? 'on' : '', () => { set(name, v); render(); })); r.appendChild(wrap); }
+    if (type === 'toggle') r.appendChild(button(state.s[name] ? 'On' : 'Off', 'stog' + (state.s[name] ? ' on' : ''), () => { set(name, !state.s[name]); redraw(); }));
+    else if (type === 'select') { const wrap = el('div', 'sseg'); for (const [v, t] of a) wrap.appendChild(button(t, state.s[name] === v ? 'on' : '', () => { set(name, v); redraw(); })); r.appendChild(wrap); }
     else { const wrap = el('div', 'sslide'), input = el('input'), val = el('b', '', String(+(+state.s[name]).toFixed(2))); input.type = 'range'; input.min = a; input.max = b; input.step = step; input.value = state.s[name]; input.oninput = () => { val.textContent = String(+(+input.value).toFixed(2)); set(name, +input.value); }; input.onchange = () => input.blur(); wrap.append(input, val); r.appendChild(wrap); }
     return r;
   }
-  function render() {
-    if (!box) return; box.textContent = '';
-    const panel = el('div', 'spanel'), head = el('div', 'shead'), body = el('div', 'sbody');
-    head.appendChild(el('h2', '', 'Settings')); head.appendChild(button('Close', 'sclose', () => show(false))); panel.appendChild(head);
-    const tabs = el('div', 'stabs'); TABS.forEach(([t], i) => tabs.appendChild(button(t, i === tab ? 'on' : '', () => { tab = i; waiting = null; render(); }))); panel.appendChild(tabs);
-    const rows = TABS[tab][1];
-    if (rows) rows.forEach(r => body.appendChild(row(r)));
-    else {
-      body.appendChild(el('div', 'snote', 'Click a key, then press the new one. Esc cancels. Arrow keys always drive too.'));
-      for (const [action, [label]] of Object.entries(ACTIONS)) { const r = el('div', 'srow'); r.appendChild(el('span', '', label)); r.appendChild(button(waiting === action ? 'Press a key...' : keyName(state.keys[action]), 'skey' + (waiting === action ? ' wait' : ''), () => { waiting = action; render(); })); body.appendChild(r); }
-    }
-    const reset = button(rows ? 'Reset this tab' : 'Reset all keys', 'sreset', () => { if (rows) rows.forEach(([n]) => set(n, DEFAULTS[n])); else { for (const [a, [, d]] of Object.entries(ACTIONS)) state.keys[a] = d; save(); } render(); });
-    body.appendChild(reset); panel.appendChild(body); box.appendChild(panel);
+  function renderSettings(box) {
+    const wrap = el('div', 'set'), cats = el('div', 'scats'), rows = el('div');
+    TABS.forEach(([title], i) => cats.appendChild(button(title, i === cat ? 'on' : '', () => { cat = i; redraw(); })));
+    for (const r of TABS[cat][1]) rows.appendChild(row(r));
+    rows.appendChild(button('Reset ' + TABS[cat][0].toLowerCase(), 'sreset', () => { for (const [n] of TABS[cat][1]) set(n, DEFAULTS[n]); redraw(); }));
+    wrap.append(cats, rows); box.appendChild(wrap);
   }
-  function show(v) { if (!box) return; waiting = null; box.style.display = v ? 'flex' : 'none'; if (v) render(); }
+  function renderKeys(box) {
+    box.appendChild(el('div', 'snote', 'Click a key, then press the new one. Esc cancels. Arrow keys always drive too.'));
+    const grid = el('div', 'kgroups');
+    for (const [title, actions] of KEY_GROUPS) { const g = el('div'); g.appendChild(el('div', 'pmh', title));
+      for (const action of actions) { const r = el('div', 'srow'), code = state.keys[action]; r.appendChild(el('span', '', ACTIONS[action][0])); r.appendChild(button(waiting === action ? 'Press a key' : keyName(code), 'skey' + (waiting === action ? ' wait' : code ? '' : ' none'), () => { waiting = action; redraw(); })); g.appendChild(r); }
+      grid.appendChild(g); }
+    box.append(grid, button('Reset all keys', 'sreset', () => { for (const [a, [, d]] of Object.entries(ACTIONS)) state.keys[a] = d; save(); redraw(); }));
+  }
   // while waiting for a key, the next key press becomes the binding (a key already in use is moved)
   addEventListener('keydown', e => {
     if (!waiting) return; e.preventDefault(); e.stopImmediatePropagation();
     if (e.code !== 'Escape') { for (const a in state.keys) if (state.keys[a] === e.code) state.keys[a] = ''; state.keys[waiting] = e.code; save(); }
-    waiting = null; render();
+    waiting = null; redraw();
   }, true);
-  return { open: () => show(true), close: () => show(false), isOpen: () => !!box && box.style.display === 'flex', save, refresh: () => { if (box && box.style.display === 'flex') render(); } };
+  return { renderSettings, renderKeys, save, refresh: redraw, cancel: () => { waiting = null; } };
 }

@@ -602,8 +602,7 @@ addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   if (lobby?.isOpen()) { if (e.code === 'Escape') { e.preventDefault(); lobby.escape(); } return; }   // the lobby takes the keyboard
   if (e.code === 'Escape') { e.preventDefault(); if (e.repeat) return;                          // Esc closes whatever is open, otherwise opens the menu
-    if (document.body.classList.contains('photo')) photoMode(false); else if (settingsUI.isOpen()) settingsUI.close(); else if (garage.open) closeGarage(); else if (mapUI.isOpen()) mapUI.toggle(); else if (UI.leaderboardOpen()) UI.toggleLeaderboard(); else menu.toggle(); return; }
-  if (settingsUI.isOpen()) return;
+    if (document.body.classList.contains('photo')) photoMode(false); else if (garage.open) closeGarage(); else if (mapUI.isOpen()) mapUI.toggle(); else if (UI.leaderboardOpen()) UI.toggleLeaderboard(); else menu.toggle(); return; }
   const K = prefs.keys;
   if (e.code === K.map) { if (!e.repeat && !garage.open) { menu.close(); releaseKeys(); mapUI.toggle(); } return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -1182,7 +1181,7 @@ function applySetting(name) {
   for (const [flag, cls] of [['showHud', 'nohud'], ['showMinimap', 'nomap'], ['showTeleport', 'notp']]) document.body.classList.toggle(cls, !settings[flag]);
   const fpsBox = $('fps'); if (fpsBox) fpsBox.style.display = settings.showFps ? 'block' : 'none';
 }
-const settingsUI = initSettings(prefs, applySetting);
+const settingsUI = initSettings(prefs, applySetting, () => menu.refresh());
 for (const name of ['drawDistance', 'shadows', 'grass', 'mph', 'traffic']) applySetting(name);
 // ---- Esc menu + teleport box
 function nextCar() { if (net.sock && profile) { const own = profile.cars, id = own[(own.indexOf(player.id) + 1) % own.length]; net.sock.emit('buy', { kind: 'select', car: id }); } }
@@ -1200,25 +1199,25 @@ function placeOnRoad(x, z) {                                   // nearest point 
   teleportCar(best.x, best.z, Math.atan2(best.tx, best.tz));
 }
 const menu = initMenu({
-  onOpen: releaseKeys,
+  onOpen: releaseKeys, onClose: () => settingsUI.cancel(),
+  onMap: () => { if (!garage.open) { releaseKeys(); if (!mapUI.isOpen()) mapUI.toggle(); } },
+  pages: { settings: box => settingsUI.renderSettings(box), keys: box => settingsUI.renderKeys(box) },
   spots: [...SPOTS.map(([name, x, z]) => ({ name, run: () => teleportTo(name, x, z) })), { name: 'Garage', run: () => teleportGarage() }],
   items: [
-    { label: () => 'Resume', run: () => {} },
-    { label: () => 'Lobby: change world', run: () => openLobby(), show: () => !!net.sock },
-    { label: () => 'Copy world code: ' + net.world?.code, run: () => copyCode(), show: () => net.world?.mode === 'private', stay: true },
-    { label: () => 'Leave race', run: () => leaveRace(), show: () => !!race.id },
-    { label: () => 'Restart race', run: () => restartRace(), show: () => !!race.id && race.list.length <= 1 },
-    { label: () => 'Reset car on the road', run: () => placeOnRoad(player.st.x, player.st.z), show: () => !race.id },
-    { label: () => 'Leaderboard', run: () => UI.toggleLeaderboard() },
-    { label: () => 'Next car', run: () => nextCar(), stay: true },
-    { label: () => 'Camera: ' + ['close', 'medium', 'far', 'first person'][camS.mode], run: () => { camS.mode = (camS.mode + 1) % 4; }, stay: true },
-    { label: () => 'Settings and keys', run: () => settingsUI.open() },
-    { label: () => 'Photo mode', run: () => photoMode(true), show: () => !race.id && !touch },
-    ...[...SPOTS.map(([name, x, z]) => ({ label: () => 'Teleport: ' + name, run: () => teleportTo(name, x, z), show: () => !!touch && !race.id })), { label: () => 'Teleport: Garage', run: () => teleportGarage(), show: () => !!touch && !race.id }],
-    { label: () => 'Credits', run: () => showCredits() },
-    { label: () => 'Dev: flip car model', run: () => { flips[player.id] = !flips[player.id]; localStorage.setItem('carFlip', JSON.stringify(flips)); setCarModel(player.id); }, stay: true, show: () => DEV },
-    { label: () => 'Dev: free camera', run: () => freeCamera(mode !== 'fly'), show: () => DEV },
-    { label: () => 'Dev: debug panel', run: () => dbg.toggle(), show: () => DEV },
+    { page: 'game', group: 'Drive', label: () => 'Resume', run: () => {}, main: true },
+    { page: 'game', group: 'Drive', label: () => 'Leave race', run: () => leaveRace(), show: () => !!race.id },
+    { page: 'game', group: 'Drive', label: () => 'Restart race', run: () => restartRace(), show: () => !!race.id && race.list.length <= 1 },
+    { page: 'game', group: 'Drive', label: () => 'Reset car on the road', run: () => placeOnRoad(player.st.x, player.st.z), show: () => !race.id },
+    { page: 'game', group: 'Car and view', label: () => 'Next car', run: () => nextCar(), stay: true },
+    { page: 'game', group: 'Car and view', label: () => 'Camera: ' + ['close', 'medium', 'far', 'first person'][camS.mode], run: () => { camS.mode = (camS.mode + 1) % 4; }, stay: true },
+    { page: 'game', group: 'Car and view', label: () => 'Photo mode', run: () => photoMode(true), show: () => !race.id && !touch },
+    { page: 'game', group: 'Developer', label: () => 'Flip car model', run: () => { flips[player.id] = !flips[player.id]; localStorage.setItem('carFlip', JSON.stringify(flips)); setCarModel(player.id); }, stay: true, show: () => DEV },
+    { page: 'game', group: 'Developer', label: () => 'Free camera', run: () => freeCamera(mode !== 'fly'), show: () => DEV },
+    { page: 'game', group: 'Developer', label: () => 'Debug panel', run: () => dbg.toggle(), show: () => DEV },
+    { page: 'online', group: 'World', label: () => 'Lobby: change world', run: () => openLobby(), show: () => !!net.sock },
+    { page: 'online', group: 'World', label: () => 'Copy world code: ' + net.world?.code, run: () => copyCode(), show: () => net.world?.mode === 'private', stay: true },
+    { page: 'online', group: 'World', label: () => 'Leaderboard', run: () => UI.toggleLeaderboard() },
+    { page: 'online', group: 'World', label: () => 'Credits', run: () => showCredits() },
   ],
 });
 // ---- start screen: the camera circles the car, which sits to the right of the sign-in panel
@@ -1227,7 +1226,7 @@ function startCamera(c) {
   const shift = innerWidth > 700 ? 2.4 : 0; camera.lookAt(c.x + Math.cos(a) * shift, c.y + 0.8, c.z - Math.sin(a) * shift);
 }
 // ---- a menu, the map or the settings are open: the world cannot pause online, so the car stops itself and holds
-const overlayOpen = () => lobby.isOpen() || menu.isOpen() || mapUI.isOpen() || settingsUI.isOpen() || UI.leaderboardOpen();
+const overlayOpen = () => lobby.isOpen() || menu.isOpen() || mapUI.isOpen() || UI.leaderboardOpen();
 function holdCar(c) {
   inp.steer = steerRaw = 0; inp.handbrake = Math.abs(c.u) < 4; car.cruise = 0;
   inp.brake = c.u > 0.6 ? 1 : 0; inp.throttle = c.u < -0.6 ? 1 : 0;      // brake forwards motion; in reverse the throttle is the brake
