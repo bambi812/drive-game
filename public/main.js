@@ -9,7 +9,7 @@ import { splitCorners, modelledSteer } from './wheels.js';
 import { initLobby } from './lobby.js';
 import { newCar, stepCar, groundAt, placeCar, freezeCar, impulseAt, crashBounce, pushOut, syncVel, bodyPoint, settleWheels, probe as probeGround, TEST as PHYS_TEST } from './physics.js';
 import { CARS, DEFAULT_CAR, carSpec, SPEED_TRAPS, DRIFT_ZONES, DEFAULT_COS, RIMS, RACES } from './catalog.js';
-import { initMap } from './map.js';
+import { initMap, addPlaces } from './map.js';
 import { buildTown } from './town.js';
 import { buildPromenade } from './promenade.js';
 import { createWalker, makeCharacter } from './walker.js';
@@ -334,7 +334,7 @@ const solidBox = (cx, cz, hw, hd) => { const o = { x: cx, z: cz, r: 0, hw, hd };
 // ---------------------------------------------------------------- TOWNS: buildings, lamps, road signs
 const lampGeo = merge([paint(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 6).translate(0, 4.25, 0), '#59616b'), paint(new THREE.BoxGeometry(2.2, 0.12, 0.12).translate(1, 8.45, 0), '#59616b'), paint(new THREE.BoxGeometry(0.7, 0.18, 0.4).translate(2, 8.35, 0), '#fff3b0')]).scale(0.8, 0.8, 0.8);
 const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
-townTaken = town.taken;
+townTaken = town.taken; addPlaces(town.civic);
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
 const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS) });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
