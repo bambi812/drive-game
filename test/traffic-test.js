@@ -15,16 +15,16 @@ ck(peaks.length <= city.length / 4 && high.length <= city.length / 4, `mountains
 ck(none.length === 0, 'traffic amount 0 shows nothing');
 ck(around(30, -330).length === city.length, 'same time gives the same cars');
 ck(city.concat(shops, peaks).every(p => W.sideQuery(p.x, p.z, 8).d <= 4), 'every car is on a road');
-let close = 0; for (const lane of T.lanes) for (let t = 0; t < 120; t += 7) { const pos = lane.cars.map(c => { const o = {}; T.where(lane, c, t); along(lane.T, (((t - c.o) % lane.T.total) + lane.T.total) % lane.T.total, o); return o.q; }).sort((a, b) => a - b); for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] < 4.5) close++; }
+let close = 0; for (const lane of T.lanes) for (let t = 0; t < 120; t += 7) { const pos = lane.cars.map(c => T.progress(lane, c, t).q).sort((a, b) => a - b); for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] < 4.5) close++; }
 ck(close === 0, `cars on the same road keep their distance (${close} bunched)`);
 // traffic lights
 ck(SIGNALS.length >= 12, `${SIGNALS.length} signalled junctions in town, ${MAIN_LIGHTS} of them on the main road`);
 ck(SIGNALS.every(s => [0, 5, 13, 19].every(t => !(stateOf(s, 0, t) === 'green' && stateOf(s, 1, t) === 'green'))), 'the two directions are never green together');
 let stopped = 0, ran = 0, passes = 0;
-for (const lane of T.lanes) { if (!lane.stops.length) continue; const c = lane.cars[0], o = {}; let prev = null;
-  for (let t = c.o; t < c.o + lane.T.total * 2; t += 0.2) { along(lane.T, (t - c.o) % lane.T.total, o);
-    if (prev !== null) for (const st of lane.stops) if (prev <= st.q + 1.5 && o.q > st.q + 1.5) { passes++; if (stateOf(st.sig, st.group, t) === 'red') ran++; }
-    if (o.v === 0) stopped++; prev = o.q; } }
+for (const lane of T.lanes) { if (!lane.stops.length) continue; for (const c of lane.cars.slice(0, 3)) { let prev = null;
+  for (let t = c.o; t < c.o + lane.T.total * 2; t += 0.2) {
+    const o = T.progress(lane, c, t); if (prev !== null) for (const st of lane.stops) if (prev <= st.q + 1.5 && o.q > st.q + 1.5 && o.q - prev < 20) { passes++; if (stateOf(st.sig, st.group, t) === 'red') ran++; }
+    if (o.v === 0) stopped++; prev = o.q; } } }
 ck(passes > 50 && ran === 0 && stopped > 0, `side-road cars stop at red lights (${ran} of ${passes} passes ran a red, over two laps)`);
 { const city = new Traffic(48), t0 = 1000; let red = 0, through = 0; for (let i = 0; i < 4000; i++) { const before = city.cars.map(c => c.s); city.step(0.05, [], t0 + i * 0.05); void before; if (i % 20 === 0) red += city.cars.filter(c => c.v < 0.3).length; through += 0; }
   ck(red > 0, `main-road cars stop for the lights too (${red} standing samples)`); }

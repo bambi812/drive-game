@@ -85,7 +85,7 @@ function build(gltfScene, def, envTex) {
     else { m2 = mat.clone(); m2.envMap = envTex; m2.envMapIntensity = 0.7; if (m2.transmission) m2.transmission = 0; if (m2.transparent) { m2.transparent = false; m2.alphaTest = 0; m2.depthWrite = true; } }   // body parts flagged 'blend' / transmission by the exporter: drawn solid (no see-through bodies)
     m2.onBeforeCompile = wheelShader; m2.customProgramCacheKey = () => 'trafficWheel';
     const spin = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1); spin.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iSpin', spin);
-    const im = new THREE.InstancedMesh(geo, m2, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = k !== 'glass'; im.receiveShadow = false; im.visible = false;
+    const im = new THREE.InstancedMesh(geo, m2, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = k === 'paint' || (!paint && k === 'plain'); im.receiveShadow = false; im.visible = false;                  /* the body's shadow is enough */
     if (k === 'paint') im.setColorAt(0, new THREE.Color(1, 1, 1));
     out.push({ im, spin, paint: k === 'paint' });
   }
@@ -102,6 +102,7 @@ export function createRealTraffic({ scene, loader, envTex }) {
   }
   return {
     count: TRAFFIC_MODELS.length, modelFor,
+    shortFor(i) { let n = i; while (TRAFFIC_MODELS[modelFor(n)].len > 5.5) n += 7919; return modelFor(n); },     /* no buses or trucks where there is only room for a car */
     begin() { for (const M of models) if (M.built) M.built.n = 0; },
     // draw one car: returns false if its model is not ready yet (the caller draws the simple shape instead)
     add(k, x, y, z, yaw, colorHex, spinAngle, pitch = 0) {

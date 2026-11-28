@@ -21,10 +21,22 @@ function near(road, g, x, z, skipFrom = -1) {
     t = Math.max(0, Math.min(1, t)); const px = x - a.x - ex * t, pz = z - a.z - ez * t, dd = Math.hypot(px, pz); if (dd < d) { d = dd; y = a.y + (b.y - a.y) * t + ((a.cross || 0) + ((b.cross || 0) - (a.cross || 0)) * t) * ((px * -ez + pz * ex) / Math.sqrt(len2)); } }
   return { d, y };
 }
-export function buildJunctions({ scene, roads, asphalt, paint }) {
+// clear: places [{x, z, r}] (traffic lights) where the lane lines stop short and no give-way line is painted
+export function buildJunctions({ scene, roads, asphalt, paint, clear = [] }) {
   const grids = roads.map(grid), pos = [], uv = [], idx = [], lp = [], li = [];
   const quad = (P, I, T, corners) => { const o = P.length / 3; for (const [x, y, z] of corners) { P.push(x, y, z); if (T) T.push(x / 12, z / 16); } I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); };   // wound to face up
   let count = 0;
+  const cleared = (x, z, more = 0) => clear.some(c => Math.abs(x - c.x) < c.r + more && Math.abs(z - c.z) < c.r + more && Math.hypot(x - c.x, z - c.z) < c.r + more);
+  for (const A of roads) for (let i = 0; i + 1 < A.pts.length; i++) {
+    const p = A.pts[i], q = A.pts[i + 1]; if (!cleared(p.x, p.z, 4)) continue;
+    const ex = q.x - p.x, ez = q.z - p.z, len = Math.hypot(ex, ez); if (len < 1e-3) continue;
+    const nx = -ez / len, nz = ex / len, rows = Math.max(1, Math.ceil(len / 0.8));
+    for (let r = 0; r < rows; r++) {
+      if (!cleared(p.x + ex * (r + 0.5) / rows, p.z + ez * (r + 0.5) / rows)) continue;
+      const corner = (t, l) => [p.x + ex * t + nx * l, p.y + (q.y - p.y) * t + ((p.cross || 0) + ((q.cross || 0) - (p.cross || 0)) * t) * l + 0.012, p.z + ez * t + nz * l];
+      quad(pos, idx, uv, [corner(r / rows, -A.half), corner(r / rows, A.half), corner((r + 1) / rows, -A.half), corner((r + 1) / rows, A.half)]);
+    }
+  }
   const boxes = roads.map(r => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of r.pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z; } return { x0: x0 - 24, x1: x1 + 24, z0: z0 - 24, z1: z1 + 24 }; });   // most pairs of streets are nowhere near each other
   roads.forEach((A, a) => roads.forEach((B, b) => {
     const m = boxes[a], n = boxes[b];
@@ -49,7 +61,7 @@ export function buildJunctions({ scene, roads, asphalt, paint }) {
     for (let i = 1; i < A.pts.length; i++) {
       const p = A.pts[i], h = near(B, gb, p.x, p.z), d = h.d, edge = B.half + 1.4;
       // no line inside the junction itself (where three roads meet, another road may cover the spot)
-      if ((prev - edge) * (d - edge) < 0 && Math.abs(h.y - p.y) < 1 && i - lastLine > 8 && !roads.some((C, c) => c !== a && c !== b && near(C, grids[c], p.x, p.z).d < C.half + 1)) {
+      if ((prev - edge) * (d - edge) < 0 && Math.abs(h.y - p.y) < 1 && i - lastLine > 8 && !cleared(p.x, p.z, 12) && !roads.some((C, c) => c !== a && c !== b && near(C, grids[c], p.x, p.z).d < C.half + 1)) {
         lastLine = i; const o = A.pts[i - 1], ex = p.x - o.x, ez = p.z - o.z, len = Math.hypot(ex, ez) || 1, fx = ex / len, fz = ez / len, nx = -fz, nz = fx;
         for (let l = -A.half + 0.5; l < A.half - 0.6; l += 1.3) { const c = (s, t) => [p.x + fx * s + nx * t, p.y + 0.03, p.z + fz * s + nz * t]; quad(lp, li, null, [c(-0.22, l), c(-0.22, l + 0.75), c(0.22, l), c(0.22, l + 0.75)]); }
       }

@@ -20,7 +20,7 @@ import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
 import { buildStreets } from './streets.js';
 import { createInteriors } from './interiors.js';
-import { SIGNALS } from './signals.js';
+import { SIGNALS, STOP } from './signals.js';
 import { createPedestrianView } from './pedestrians-view.js';
 import { EngineSound } from './engine-sound.js';
 import { initHud, initDebug, speedLines } from './hud.js';
@@ -227,18 +227,21 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   // gravel shoulders: the asphalt no longer ends in a hard cut; a rough strip blends it into the sand / grass
   const shTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8d8372'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 90 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v - 6},${v - 18},${0.25 + Math.random() * 0.4})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 2); } });
   const shMat = new THREE.MeshStandardMaterial({ map: shTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  for (const sg of [-1, 1]) ribbon(pts.map(p => ({ x: p.x - p.tz * sg * (W.ROAD_HALF + 0.7), y: p.y, z: p.z + p.tx * sg * (W.ROAD_HALF + 0.7), tx: p.tx, tz: p.tz, s: p.s })), 0.8, 6, shMat, -0.015);
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x97999c, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 });
+  // a verge cut into stretches: [{pts, town}]
+  const stretches = list => { const out = []; let cur = null; for (const p of list) { const town = !!W.districtAt(p.x, p.z, 1.02); if (!cur || cur.town !== town) { if (cur) cur.pts.push(p); out.push(cur = { town, pts: [] }); } cur.pts.push(p); } return out.filter(r => r.pts.length > 1); };
+  for (const sg of [-1, 1]) for (const r of stretches(pts.map(p => ({ x: p.x - p.tz * sg * (W.ROAD_HALF + 0.7), y: p.y, z: p.z + p.tx * sg * (W.ROAD_HALF + 0.7), tx: p.tx, tz: p.tz, s: p.s })))) ribbon(r.pts, 0.8, 6, r.town ? concreteMat : shMat, -0.015);
   // side roads: same asphalt, drawn just under the main road so junctions stay clean
   const laneMat = roadMat.clone(), vergeMat = shMat.clone(); laneMat.polygonOffsetFactor = laneMat.polygonOffsetUnits = -1.5; vergeMat.polygonOffsetFactor = vergeMat.polygonOffsetUnits = -0.5;
-  const lanes = [], verges = [];
-  for (const lane of W.SIDE_ROADS) { lanes.push(ribbon(lane, W.SIDE_HALF, 16, laneMat, -0.02)); for (const sg of [-1, 1]) verges.push(ribbon(lane.map(p => ({ x: p.x - p.tz * sg * (W.SIDE_HALF + 0.6), y: p.y + (p.cross || 0) * sg * (W.SIDE_HALF + 0.6), cross: p.cross, z: p.z + p.tx * sg * (W.SIDE_HALF + 0.6), tx: p.tx, tz: p.tz, s: p.s })), 0.7, 6, vergeMat, -0.04)); }
+  const lanes = [], verges = [], paved = [], pavedMat = concreteMat.clone(); pavedMat.polygonOffsetFactor = pavedMat.polygonOffsetUnits = -0.4;
+  for (const lane of W.SIDE_ROADS) { lanes.push(ribbon(lane, W.SIDE_HALF, 16, laneMat, -0.02)); for (const sg of [-1, 1]) for (const r of stretches(lane.map(p => ({ x: p.x - p.tz * sg * (W.SIDE_HALF + 0.6), y: p.y + (p.cross || 0) * sg * (W.SIDE_HALF + 0.6), cross: p.cross, z: p.z + p.tx * sg * (W.SIDE_HALF + 0.6), tx: p.tx, tz: p.tz, s: p.s })))) (r.town ? paved : verges).push(ribbon(r.pts, 0.7, 6, r.town ? pavedMat : vergeMat, -0.04)); }
   // one mesh for all side roads and one for their verges (two draw calls instead of forty)
-  for (const [list, mat] of [[lanes, laneMat], [verges, vergeMat]]) { for (const m of list) scene.remove(m); const m = new THREE.Mesh(mergeGeometries(list.map(m => m.geometry)), mat); m.receiveShadow = true; scene.add(m); } }
+  for (const [list, mat] of [[lanes, laneMat], [verges, vergeMat], [paved, pavedMat]]) if (list.length) { for (const m of list) scene.remove(m); const m = new THREE.Mesh(mergeGeometries(list.map(m => m.geometry)), mat); m.receiveShadow = true; scene.add(m); } }
 // intersections: one paved surface where roads meet (main loop, side roads and city avenues)
 { const mainPts = []; for (let i = 0; i <= ROAD.N; i++) { const k = i % ROAD.N; mainPts.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k] }); }
   const roads = [{ pts: mainPts, half: W.ROAD_HALF, shoulder: 1.6, closed: true, rank: 3 }, ...W.SIDE_ROADS.map((pts, i) => ({ pts, half: W.SIDE_HALF, rank: W.SIDE_ROADS.kinds[i] === 'local' ? 0.5 + i / 1e5 : 1 + i / 1000 }))];
   const plain = asphaltTextures(true), asphalt = new THREE.MeshStandardMaterial({ map: plain.map, roughnessMap: plain.rough, roughness: 1, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  buildJunctions({ scene, roads, asphalt, paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
+  buildJunctions({ scene, roads, asphalt, clear: SIGNALS.map(s => ({ x: s.x, z: s.z, r: STOP + 0.4 })), paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
 // pavements with a kerb along every road inside a district, and zebra crossings where one stops at a side street
 const WALKS = [], KERBS = [];
 { const walkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8f9092'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 150 + Math.random() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speckle(g, w, h, 700, .12); });
@@ -257,13 +260,15 @@ const WALKS = [], KERBS = [];
     for (const side of [-1, 1]) {
       let prev = null, walk = null, kerb = null;
       dense.forEach((p, i) => {
-        const outer = p.w, free = outer > 0 && [inner, (inner + outer) / 2, outer].every(l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; });
-        if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.w; quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
+        const open = l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; };
+        let outer = 0; if (p.w > 0 && open(inner)) { outer = inner; while (outer < p.w - 0.01 && open(Math.min(p.w, outer + 0.7))) outer = Math.min(p.w, outer + 0.7); }
+        const free = outer > inner + 1.3; p.edge ||= {}; p.edge[side] = outer;
+        if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.edge[side]; quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
           quad(c, [at(prev, side * inner, -0.05), at(prev, side * inner, 0.11), at(p, side * inner, -0.05), at(p, side * inner, 0.11)]); quad(c, [at(prev, side * po, -0.3), at(prev, side * po, 0.11), at(p, side * outer, -0.3), at(p, side * outer, 0.11)]); }
         // the pavement stops here: paint a crossing a few metres back
         if (side > 0 && !free && prev && p.w && i > 5 && i - lastZebra > 11) { const q = dense[i - 3]; lastZebra = i; if (q.w && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15 && !SIGNALS.some(s => Math.hypot(s.x - q.x, s.z - q.z) < 22)) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
             for (let l = -half + 0.6; l < half - 0.5; l += 1.2) quad(c, [at(q, l, 0.07), at(q, l + 0.55, 0.07), at(r, l, 0.07), at(r, l + 0.55, 0.07)]); } }
-        if (free) { if (!walk) WALKS.push(walk = []); const [x, y, z] = at(p, side * (inner + (p.w > 10 ? 1.9 : 1.1)), 0.11); walk.push({ x, y, z }); } else walk = null;
+        if (free) { if (!walk) WALKS.push(walk = []); const [x, y, z] = at(p, side * (inner + (outer > 10 ? 1.9 : 1.1)), 0.11); walk.push({ x, y, z, ox: -p.tz * side, oz: p.tx * side, wide: outer > 10 }); } else walk = null;
         if (free) { if (!kerb) KERBS.push(kerb = { pts: [], side, half, park: parking }); kerb.pts.push(p); } else kerb = null;
         prev = free ? p : null;
       });
@@ -931,7 +936,7 @@ function netFrame(dt, c) {
   });
   // traffic: advance server positions by their speed, ease the shown value toward it
   for (const k of trafTypes) k.n = 0;
-  realTraffic.begin(); const nearR = 230 * settings.drawDistance;
+  realTraffic.begin(); const nearR = 170 * settings.drawDistance; camera.getWorldDirection(camAhead);
   signals.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, now);
   pedestrians.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, dt, camera.position, walker?.active ? { x: walker.x, z: walker.z, speed: 0 } : { x: c.x, z: c.z, speed: c.u }, 110 * settings.drawDistance);
   for (const T of net.traf) {
@@ -947,17 +952,20 @@ function netFrame(dt, c) {
   // cars on all the other roads
   if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 86400, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);
-    drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR, -Math.atan(p.slope));
+    drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR, -Math.atan(p.slope), car.lead ? realTraffic.shortFor(car.id) : undefined);
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 1400);
   });
   // parked cars last, so the moving traffic gets the models and the instances first
-  { let near = 0; streetLife.update(camera.position, 260 * settings.drawDistance, p => { const close = near < 26 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 75 * settings.drawDistance; if (close) near++; drawTrafficCar(p.model, p.x, p.y, p.z, p.yaw, p.color, p.model % 4, 0, close ? 1e9 : 0, 0, p.model); }); }
+  { let near = 0; streetLife.update(camera.position, 260 * settings.drawDistance, p => { const close = near < 24 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 42 * settings.drawDistance; if (close) near++; drawTrafficCar(p.model, p.x, p.y, p.z, p.yaw, p.color, p.model % 4, 0, close ? 1e9 : 0, 0, p.model); }); }
   realTraffic.end();
   for (const k of trafTypes) { k.body.count = k.lights.count = k.n; k.body.instanceMatrix.needsUpdate = k.lights.instanceMatrix.needsUpdate = true; if (k.body.instanceColor) k.body.instanceColor.needsUpdate = true; }
 }
+const camAhead = new THREE.Vector3();
 // one traffic car: near, a real car model (the same one for this car on every client); far, or while it downloads, the simple shape
 function drawTrafficCar(i, x, y, z, yaw, color, type, spin, nearR, pitch = 0, model = realTraffic.modelFor(i)) {
-  if (Math.hypot(x - camera.position.x, z - camera.position.z) < nearR && realTraffic.add(model, x, y, z, yaw, TCOL[color % 8], spin, pitch)) return;
+  const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz);
+  if (d > 30 && dx * camAhead.x + dz * camAhead.z < -0.2 * d) return;                 /* well behind the camera: nothing to see */
+  if (d < nearR && realTraffic.add(model, x, y, z, yaw, TCOL[color % 8], spin, pitch)) return;
   const k = trafTypes[type] || trafTypes[0]; if (k.n >= 128) return;
   dummy.position.set(x, y, z); dummy.rotation.set(pitch, yaw, 0, 'YXZ'); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); dummy.rotation.set(0, 0, 0, 'XYZ');
   k.body.setMatrixAt(k.n, dummy.matrix); k.body.setColorAt(k.n, trafCol.setHex(TCOL[color % 8])); k.lights.setMatrixAt(k.n, dummy.matrix); k.n++;
@@ -1138,9 +1146,9 @@ function applyResolution() {
 }
 function autoResolution(now) {
   if (!settings.autoRes || now - autoAt < 2000) return; autoAt = now;
-  const next = fpsAvg < 45 ? Math.max(0.55, autoScale - 0.12) : fpsAvg > 57 ? Math.min(1, autoScale + 0.06) : autoScale;
+  const next = fpsAvg < 35 ? Math.max(0.85, autoScale - 0.05) : fpsAvg > 50 ? Math.min(1, autoScale + 0.06) : autoScale;
   if (next !== autoScale) { autoScale = next; applyResolution(); }
-  if (autoScale <= 0.56 && fpsAvg < 40 && !floorWarned && settings.quality !== 'low') { floorWarned = true; UI.toast('Running slowly: try a lower quality in Settings (Graphics)', 'orange'); }
+  if (autoScale <= 0.86 && fpsAvg < 28 && !floorWarned && settings.quality !== 'low') { floorWarned = true; UI.toast('Running slowly: try a lower quality in Settings (Graphics)', 'orange'); }
 }
 function applyQuality(q, announce) {
   settings.quality = q; FX.setQuality(q); FX.setLight(sun); const dpr = devicePixelRatio || 1;
@@ -1252,7 +1260,7 @@ function holdCar(c) {
 // a hidden tab does not simulate: stop the car so it does not shoot off on return, and tell the others it is standing
 document.addEventListener('visibilitychange', () => { if (!document.hidden || !player.st) return; freezeCar(player.st); const c = player.st; if (net.sock && net.joined && net.inWorld) net.sock.emit('state', { x: c.x, y: c.y, z: c.z, yaw: c.yaw, u: 0, v: 0, r: 0, ft: footState() }); });
 // ---- on foot: V gets out of the (stopped) car and back in; the car stays where it was left
-walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: promenade.floorAt, indoorAt: promenade.indoorAt, bounds: BOUNDS });
+walker = createWalker({ scene, solids, sKey, probe: probeGround, floorAt: (x, z) => promenade.floorAt(x, z) ?? interiors.floorAt(x, z), indoorAt: promenade.indoorAt, bounds: BOUNDS, rooms: interiors });
 let me3d = null, engineWas = true, footInp = { fwd: 0, strafe: 0, turn: 0, run: false };
 const footState = () => (walker?.active ? [walker.x, walker.y, walker.z, walker.yaw, walker.speed].map(n => Math.round(n * 100) / 100) : undefined);
 function toggleFoot() {
@@ -1330,7 +1338,7 @@ function frame() {
   sun.position.copy(fx).addScaledVector(SUN_DIR, 400); sun.target.position.copy(fx);
   waterNormal.offset.set(t * 0.004, t * 0.002); waterU.uTime.value = t; clouds.position.x = (t * 6) % 600;
   if (!canDraw()) return;
-  hideFar(performance.now()); promenade.update(camera.position); interiors.update(camera, settings.drawDistance, performance.now()); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
+  hideFar(performance.now()); promenade.update(camera.position); interiors.update(camera, settings.drawDistance, performance.now(), walker?.active ? interiors.at(walker.x, walker.z, walker.y) : null); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
   fpsAvg += (1 / Math.max(dt, 1e-3) - fpsAvg) * 0.05; if (mode === 'drive') { fxLines.draw(settings.quality === 'low' || !settings.speedLines ? 0 : Math.min(1, Math.max(0, (c.kmh - 160) / 140))); updateVoices(c, dt, t); rumble(c, navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null, performance.now()); } dbg.update(performance.now());
   if (settings.showFps && (frameNo = (frameNo + 1) % 20) === 0) setText('fps', Math.round(fpsAvg) + ' FPS');
   if (canDraw()) renderer.render(scene, camera);

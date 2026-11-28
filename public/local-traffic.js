@@ -3,18 +3,19 @@
 // Each side road is a loop: out on one side of the road, a U-turn, back on the other. A driving time table per road makes the
 // cars slow for bends, pull away gently and stand at red lights.
 import * as W from './world.js';
-import { stopsOn, waitAt, groupOf, CYCLE, STOP } from './signals.js';
+import { stopsOn, waitAt, stateOf, groupOf, CYCLE, STOP } from './signals.js';
 
-export const PEAK = 24;                      // car slots per km of road (both directions together) in the busiest place
+export const PEAK = 36;                      // car slots per km of road (both directions together) in the busiest place
+const LINE = STOP + 2.8;                       // where the middle of a car stands, so its nose stops at the painted bar and not on the zebra
 const LANE = 2.4, GAP_END = 6, ARC = Math.PI * LANE, STEP = 2;
 const URBAN = new Set(['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown']), TOWN = new Set(['suburb', 'town', 'campus', 'port', 'resort']);
 // cars per km at a point of a road of the given kind
 export function densityAt(x, z, kind) {
   const d = W.districtAt(x, z, 1.05);
-  if (d) return URBAN.has(d.kind) ? 18 : TOWN.has(d.kind) ? 9 : d.kind === 'airfield' ? 0 : 4;
+  if (d) return URBAN.has(d.kind) ? 30 : TOWN.has(d.kind) ? 17 : d.kind === 'airfield' ? 0 : 6;
   const zone = W.zoneAt(x, z);
   if (zone === 'mountain' || zone === 'highlands') return kind === 'highway' ? 1.4 : 0.6;
-  if (zone === 'city') return 12;
+  if (zone === 'city') return 18;
   return kind === 'highway' ? 3.5 : 2;
 }
 // speed (m/s) a driver keeps on that road
@@ -74,17 +75,31 @@ export function buildLanes() {
     const s0 = best[0].s, len = best[best.length - 1].s - s0, mid = best[best.length >> 1];
     const urban = best.filter(p => W.districtAt(p.x, p.z)).length > best.length * 0.5;
     const dens = Float32Array.from(best, p => densityAt(p.x, p.z, kind) * (kind === 'local' ? 0.6 : 1));      // back streets are quieter
-    const loop = 2 * (len + ARC); let slots = Math.floor(loop / 1000 * PEAK / 2); if (!slots) return;      // PEAK is per km of road, the loop is twice the road
+    const loop = 2 * (len + ARC); let slots = Math.floor(loop / 1000 * PEAK / 3); if (!slots) return;      // PEAK is per km of road, the loop is twice the road
     const lane = { pts: best, dens, s0, len, loop, cars: [] };
     // the lights on this road, met once on the way out and once on the way back
     const stops = [];
-    for (const { s, sig } of stopsOn(best)) { let k = 0; while (k < best.length - 2 && best[k + 1].s < s) k++; const t = best[k], out = s - s0 - STOP, home = len + ARC + (len - (s - s0 + STOP));
-      if (out > 4) stops.push({ q: out, sig, group: groupOf(sig, t.tx, t.tz) }); if (s - s0 + STOP < len - 4) stops.push({ q: home, sig, group: groupOf(sig, -t.tx, -t.tz) }); }
+    for (const { s, sig } of stopsOn(best)) { let k = 0; while (k < best.length - 2 && best[k + 1].s < s) k++; const t = best[k], out = s - s0 - LINE, home = len + ARC + (len - (s - s0 + LINE));
+      if (out > 4) stops.push({ q: out, sig, group: groupOf(sig, t.tx, t.tz) }); if (s - s0 + LINE < len - 4) stops.push({ q: home, sig, group: groupOf(sig, -t.tx, -t.tz) }); }
     const v = speedOn(kind, urban) * (0.9 + rnd() * 0.2), start = rnd() * CYCLE, T = timetable(lane, v, stops, start);
     let gaps;
     if (stops.length) { const room = Math.round(T.total / CYCLE); slots = Math.min(slots, room); gaps = Array.from({ length: slots }, (_, k) => Math.floor(k * room / slots) * CYCLE); }
     else { const every = T.total / slots; gaps = Array.from({ length: slots }, (_, k) => (k + 0.25 + rnd() * 0.5) * every); }
-    for (const gap of gaps) lane.cars.push({ o: start + gap, u: rnd(), color: (rnd() * 8) | 0, id: (rnd() * 1e9) | 0, lag: 0, show: null });
+    // cars come in ones, twos and threes: a follower keeps its place behind the leader, so a queue forms at the lights and
+    // sets off together; nobody drives exactly down the middle of the lane
+    // how close the next lot ever gets, g seconds behind (they bunch up in slow bends): followers only go where they fit
+    const seen = new Map(), room = g => { const key = Math.floor(g * 2) / 2; let min = seen.get(key); if (min !== undefined) return min; const a = {}, b = {}; min = loop;
+      for (let tau = 0; tau < T.total; tau += 0.5) min = Math.min(min, (along(T, (tau + key) % T.total, a).q - along(T, tau, b).q + loop) % loop); seen.set(key, min); return min; };
+    // ...and a follower that far back must still be through the lights before they turn red
+    const kept = new Map(), lawful = D => { let ok = kept.get(D); if (ok !== undefined) return ok; ok = true; const a = {}; let prev = (along(T, 0, a).q - D + loop) % loop;
+      for (let tau = 0.2; ok && tau < T.total + 0.2; tau += 0.2) { const q = (along(T, tau % T.total, a).q - D + loop) % loop; for (const s of stops) if (prev <= s.q + 1.5 && q > s.q + 1.5 && q - prev < 20 && (stateOf(s.sig, s.group, start + tau) === 'red' || stateOf(s.sig, s.group, start + tau - 0.2) === 'red')) ok = false; prev = q; } kept.set(D, ok); return ok; };
+    gaps.forEach((gap, n) => {
+      const car = extra => ({ o: start + gap, u: rnd(), color: (rnd() * 8) | 0, id: (rnd() * 1e9) | 0, lag: 0, show: null, trail: 0, lead: null, held: -1, aside: (rnd() - 0.5) * 0.5, ...extra });
+      const lead = car(); lane.cars.push(lead);
+      const r = rnd(), behind = r < 0.35 ? 0 : r < 0.75 ? 1 : 2; if (!behind) return;
+      const space = gaps.length > 1 ? room((gaps[(n + 1) % gaps.length] - gap + T.total) % T.total) : loop;
+      for (let k = 1, trail = 0; k <= behind; k++) { trail += Math.round(16 + rnd() * 6) / 2; if (trail < space - 5.5 && lawful(trail)) lane.cars.push(car({ lead, trail })); }
+    });
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of best) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
     lanes.push(Object.assign(lane, { T, stops, v, x0, x1, z0, z1, mid }));
   });
@@ -95,23 +110,26 @@ export function buildLanes() {
 // draw(car, pos, speed) is called for every car within `range` of the camera.
 export function createLocalTraffic() {
   const lanes = buildLanes(), o = {}, at = {};
-  const where = (lane, c, t) => { const L = lane.T.total; along(lane.T, (((t - c.o - c.lag) % L) + L) % L, at); place(lane, Math.min(at.q, lane.loop - 1e-3), o); return at.v; };
+  // metres round the loop of a car at time t (into `at`)
+  const progress = (lane, c, t) => { const L = lane.T.total; along(lane.T, (((t - c.o - (c.lead || c).lag) % L) + L) % L, at); at.q = (at.q - c.trail + lane.loop) % lane.loop; return at; };
+  const where = (lane, c, t) => { progress(lane, c, t); place(lane, Math.min(at.q, lane.loop - 1e-3), o); o.x += -o.fz * c.aside; o.z += o.fx * c.aside; return at.v; };
   return {
-    lanes, where,
+    lanes, where, progress,
     update(t, dt, cam, me, range, amount, draw) {
       if (amount <= 0) return;
       for (const lane of lanes) {
         if (cam.x < lane.x0 - range || cam.x > lane.x1 + range || cam.z < lane.z0 - range || cam.z > lane.z1 + range) continue;
         for (const c of lane.cars) {
           let v = where(lane, c, t);
-          const dx = o.x - cam.x, dz = o.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > range * range) { c.show = null; c.lag = 0; continue; }
+          const dx = o.x - cam.x, dz = o.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > range * range) { c.show = null; if (!c.lead) c.lag = 0; continue; }
           const want = c.u < lane.dens[o.i] * amount / PEAK;
           if (c.show === null || d2 > 130 * 130) c.show = want;                           // never pop in or out right in front of the player
           if (!c.show) continue;
           // wait behind the player instead of driving through; afterwards make the time up gently
           const px = me.x - o.x, pz = me.z - o.z, ahead = px * o.fx + pz * o.fz, side = Math.abs(px * -o.fz + pz * o.fx);
-          if (ahead > 0 && ahead < 11 && side < 2.2) { c.lag += dt; v = 0; }
-          else if (c.lag > 0) c.lag = Math.max(0, c.lag - dt * 0.25);
+          const first = c.lead || c;                                            // the whole queue waits with whoever is blocked
+          if (ahead > 0 && ahead < 11 && side < 2.2) { first.lag += dt; first.held = t; v = 0; }
+          else if (!c.lead && c.lag > 0 && t - c.held > 0.25) c.lag = Math.max(0, c.lag - dt * 0.25);
           draw(c, o, v);
         }
       }

@@ -41,13 +41,16 @@ export function makeCharacter({ paint, merge, tag }) {
 }
 
 // ---- walking
-export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bounds }) {
+// rooms (optional): the shops that can be walked into - at(x, z, y) -> room or null, push(room, p, radius), keepIn(room, camera position)
+export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bounds, rooms }) {
   const w = { active: false, x: 0, y: 0, z: 0, yaw: 0, camYaw: 0, camPitch: 0.2, speed: 0, char: null, car: null };
   let dist = 4.2;
   const ground = (x, z) => { const f = floorAt(x, z); return f !== null ? f : probe(x, z).y; };
   // push a circle out of every wall, post and piece of furniture near it; the parked car is one more obstacle
   function push(p) {
-    const ci = Math.floor(p.x / 16), cj = Math.floor(p.z / 16);
+    const room = rooms?.at(p.x, p.z, p.y);
+    if (room) rooms.push(room, p, R);                      // inside a shop its own walls and furniture count, not the building's box
+    else { const ci = Math.floor(p.x / 16), cj = Math.floor(p.z / 16);
     for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const arr = solids.get(sKey(i, j)); if (!arr) continue;
       for (const o of arr) {
         if (o.hw) {
@@ -58,7 +61,7 @@ export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bo
           if (d < need && d > 1e-4) { p.x += dx / d * (need - d); p.z += dz / d * (need - d); }
         }
       }
-    }
+    } }
     const c = w.car; if (c && Math.abs(p.y - c.y) < 2.5) {
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = p.x - c.x, dz = p.z - c.z, f = dx * s + dz * k, l = dx * k - dz * s, of = c.hl + R - Math.abs(f), ol = c.hw + R - Math.abs(l);
       if (of > 0 && ol > 0) { if (ol < of) { const m = Math.sign(l || 1) * ol; p.x += m * k; p.z -= m * s; } else { const m = Math.sign(f || 1) * of; p.x += m * s; p.z += m * k; } }
@@ -98,17 +101,17 @@ export function createWalker({ scene, solids, sKey, probe, floorAt, indoorAt, bo
   w.camera = (camera, inp, dragging, dt) => {
     // the view swings round behind while walking forwards
     if (!dragging && !inp.turn && inp.fwd > 0 && w.speed > 0.5) w.camYaw += Math.atan2(Math.sin(w.yaw - w.camYaw), Math.cos(w.yaw - w.camYaw)) * (1 - Math.exp(-0.9 * dt));
-    const indoor = indoorAt(w.x, w.z), p = Math.max(-0.35, Math.min(indoor ? 0.42 : 1.1, w.camPitch));
+    const room = rooms?.at(w.x, w.z, w.y), indoor = !!room || indoorAt(w.x, w.z), p = Math.max(-0.35, Math.min(indoor ? 0.42 : 1.1, w.camPitch));
     const fx = Math.sin(w.camYaw), fz = Math.cos(w.camYaw), tx = w.x, ty = w.y + 1.55, tz = w.z;
     const want = indoor ? 2.9 : 4.2, cx = -fx * Math.cos(p) * want, cy = Math.sin(p) * want, cz = -fz * Math.cos(p) * want;
     let back = 1;                                                          // stop short of walls between the head and the camera
-    for (let i = 1; i <= 24 && back === 1; i++) { const f = i / 24, px = tx + cx * f, pz = tz + cz * f, arr = solids.get(sKey(Math.floor(px / 16), Math.floor(pz / 16))); if (!arr) continue;
+    for (let i = 1; i <= 24 && back === 1 && !room; i++) { const f = i / 24, px = tx + cx * f, pz = tz + cz * f, arr = solids.get(sKey(Math.floor(px / 16), Math.floor(pz / 16))); if (!arr) continue;
       for (const o of arr) if (o.hw && (o.hw < 0.4 || o.hd < 0.4 || o.hw > 2) && Math.abs(px - o.x) < o.hw + 0.18 && Math.abs(pz - o.z) < o.hd + 0.18) { back = Math.max(0.12, f - 0.07); break; } }
     const reach = want * back; dist += (reach - dist) * (reach < dist ? 1 : 1 - Math.exp(-5 * dt));
     const f = dist / want; let y = ty + cy * f;
     if (indoor) y = Math.min(y, w.y + 3.45);
     const px = tx + cx * f, pz = tz + cz * f; y = Math.max(y, ground(px, pz) + 0.35);
-    camera.position.set(px, y, pz); camera.lookAt(tx + fx * 1.2, ty - 0.1, tz + fz * 1.2);
+    camera.position.set(px, y, pz); if (room) rooms.keepIn(room, camera.position); camera.lookAt(tx + fx * 1.2, ty - 0.1, tz + fz * 1.2);
   };
   return w;
 }

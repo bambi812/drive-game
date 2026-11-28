@@ -172,8 +172,8 @@ export function buildTown(c) {
     }
     for (const s of [-1, 1]) put(face(0.09, sh, 0.12, frame), door + s * dw / 2, sh / 2, zf - 0.07);
     put(face(dw, 0.09, 0.12, frame), door, 2.5, zf - 0.07);
-    glass.push(paint(new THREE.PlaneGeometry(dw, 2.45), '#ffffff').translate(door, 1.25, zf - 0.09));
-    put(face(0.05, 0.5, 0.05, '#e6e9ec'), door + 0.12, 1.15, zf - 0.01);
+    for (const y of [0.12, 2.4]) put(face(0.05, 0.1, 0.85, frame), door - dw / 2 + 0.07, y, zf - 0.55);                      // the door, swung open into the shop
+    put(face(0.05, 2.38, 0.07, frame), door - dw / 2 + 0.07, 1.25, zf - 0.96); put(face(0.05, 0.4, 0.05, '#e6e9ec'), door - dw / 2 + 0.11, 1.15, zf - 0.85);
     put(face(dw + 0.2, 0.1, 0.45, '#9a948a'), door, 0.05, zf + 0.15);
     return { solid: merge(solid), glass: merge(glass), at: [] };
   }
@@ -190,7 +190,7 @@ export function buildTown(c) {
     const set = SHOPS[type][4] === 'food' || SHOPS[type][4] === 'cafe' ? 1 : 0, key = DOORS[type] + ':' + set, [kx, kz] = at(cx, cz, ry, lx, off - 5);
     (KIT[key] ||= frontKit(DOORS[type], set)).at.push({ x: kx, y: H, z: kz, ry, sx: w / 10, sy: 1, sz: 1 });
     const front = off - 0.1, sz = (front - (off - depth + 0.2)) / 10.54, [ix, iz] = at(cx, cz, ry, lx, front - 5.3 * sz), [fx, fz] = at(cx, cz, ry, lx, off);
-    fronts.push({ x: ix, y: H + 0.06, z: iz, ry, sx: (w - 0.3) / 11.4, sz, kind: KIND[type], fx, fz, painted: place(atlasPart(type, w - 0.4, sh, 0, 0.69), cx, cz, ry, lx, sh / 2, off - rec + 0.02) });
+    fronts.push({ x: ix, y: H + 0.06, z: iz, ry, sx: (w - 0.3) / 11.4, sz, kind: KIND[type], fx, fz, w, depth, door: ((DOORS[type] + 50) / 512 - 0.5) * 9.6 * (w / 10), gap: (100 / 512) * 9.6 * (w / 10), painted: place(atlasPart(type, w - 0.4, sh, 0, 0.69), cx, cz, ry, lx, sh / 2, off - rec + 0.02) });
   }
   // the ground floor of a shop
   function storefront(cx, cz, ry, w, type, tint) { bay(cx, cz, ry, 0, 5, w, 10, type, tint); }
@@ -245,7 +245,7 @@ export function buildTown(c) {
     } else if (rnd() < 0.6) tileRoof(cx, cz, ry, w, d, gh, roofCol);
     else flatRoof(cx, cz, ry, w, d - 0.3, gh, base, style.trim);
     if (kind !== 'bank' && kind !== 'mart') add1('solid', place(B(w - 0.7, 0.09, 1.5, 0, 0, 0, kind === 'food' ? '#2a2018' : pick(AWN)).rotateX(0.3), cx, cz, ry, 0, 2.88, d / 2 + 0.7));
-    if (kind === 'food') for (const lx of [-w / 2 + 0.8, -w / 2 + 1.7, w / 2 - 1.7, w / 2 - 0.8]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 1.15); I.lantern.push({ x, y: H + 2.55, z, ry }); }
+    if (kind === 'food') for (const lx of [-w / 2 + 0.8, -w / 2 + 1.7, w / 2 - 1.7, w / 2 - 0.8]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 1.15); I.lantern.push({ x, y: H + 2.3, z, ry }); }
     if (kind === 'cafe') for (const lx of [-w / 4, w / 4]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 2.1); prop(I.table, x, z, ry, 0.4); I.umbrella.push({ x, y: H + 0.05, z, ry: R(0, 6), c: pick([0xd8433b, 0xf2efe6, 0x2f7d6b, 0xe9a32f]) });
       for (const s of [-1, 1]) { const [px, pz] = at(x, z, ry, s * 0.75, 0); I.chair.push({ x: px, y: H + 0.05, z: pz, ry: ry + s * PI / 2 }); } }
     solidRect(cx, cz, w, d, ry);
@@ -394,6 +394,7 @@ export function buildTown(c) {
     add1('solid', place(B(w, 0.25, 3.4, 0, 0, 0, '#d6251f'), cx, cz, ry, 0, 4.9, d / 2 + 1.7));
     const [sx, sz] = at(cx, cz, ry, 0, d / 2 + 0.2); bigSign(sx, 7, sz, ry, 28, 2.6, 'SUPER FRESH', 'SUPERMARKET', '#ffffff', '#d6251f');
     carPark(x0 + 3, z0 + 6, x1 - d - 11, z1 - 6, 0.5);
+    flatRect('pave', x1 - d - 11, z0 + 6, x1 - 3, z1 - 6, 0.065, '#e4ded2');
     for (let z = cz - 24; z <= cz + 24; z += 3) prop(I.bollard, x1 - d - 7, z, 0, 0.18);
   }
   function cinema(cx, cz) {                                                 // faces -z (the avenue north of it)
@@ -980,7 +981,7 @@ export function buildTown(c) {
   for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); list.length = 0; m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); }
 
   const G = list => merge(list);
-  for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'mid' }); instances(k.glass, mats.shopGlass, k.at, { cast: false, lod: 'small' }); }
+  for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'near' }); instances(k.glass, mats.shopGlass, k.at, { cast: false, lod: 'near' }); }
   { const cells = new Map();
     for (const f of fronts) { const k = Math.floor(f.fx / 400) * 64 + Math.floor(f.fz / 400); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(f); }
     for (const list of cells.values()) {

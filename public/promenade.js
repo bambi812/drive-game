@@ -47,7 +47,7 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   for (const [name, [map]] of Object.entries(art.surfaces)) mats['s_' + name] = new THREE.MeshBasicMaterial({ map, vertexColors: true });
 
   // ---------------------------------------------------------------- the current unit and its drawing helpers
-  let ux = P.x, uz = P.z, ry = 0, lift = FLOOR, mute = false;      // mute: modelling a room to be copied elsewhere, so no collisions
+  let ux = P.x, uz = P.z, ry = 0, lift = FLOOR, mute = null;       // mute: modelling a room to be copied elsewhere; collisions are noted here
   const put = (list, g) => lists[list].push(g.rotateY(ry).translate(ux, lift, uz));
   const world = (x, z) => ry ? [ux - x, uz - z] : [ux + x, uz + z];
   const geo = (w, h, d, x, y, z, col) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col);
@@ -62,8 +62,8 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   const IG = g => put('inner', shade(g));
   let furnishing = false;
   const soft = (x, z, hw, hd, y = 0.012) => put('shadow', paint(new THREE.PlaneGeometry(hw * 2, hd * 2).rotateX(-PI / 2).translate(x, y, z), '#ffffff'));
-  const block = (x, z, hw, hd) => { const [a, b] = world(x, z); if (!mute) solidBox(a, b, hw, hd); if (furnishing) soft(x, z, hw * 1.5 + 0.12, hd * 1.5 + 0.12); };
-  const post = (x, z, r) => { const [a, b] = world(x, z); if (!mute) solidAdd(a, b, r); if (furnishing) soft(x, z, r * 1.7, r * 1.7); };
+  const block = (x, z, hw, hd) => { const [a, b] = world(x, z); if (mute) mute.push({ x, z, hw, hd }); else solidBox(a, b, hw, hd); if (furnishing) soft(x, z, hw * 1.5 + 0.12, hd * 1.5 + 0.12); };
+  const post = (x, z, r) => { const [a, b] = world(x, z); if (mute) mute.push({ x, z, r }); else solidAdd(a, b, r); if (furnishing) soft(x, z, r * 1.7, r * 1.7); };
 
   // ---------------------------------------------------------------- printed things: a tile of the atlas on a box, a can or a flat sheet
   const toTile = (g, name) => { const [u0, v0, u1, v1] = art.rect(name), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0)); return g; };
@@ -531,11 +531,12 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   for (const list of Object.values(lists)) list.length = 0;                                   // thousands of small pieces: let them be freed
   // the same room modelled on its own (floor at 0, door towards +z), for the shops in town
   function template(kind) {
-    ux = 0; uz = 0; ry = 0; lift = 0; mute = true;
+    ux = 0; uz = 0; ry = 0; lift = 0; const hits = mute = [];
     shell(kind); furnishing = true; FURNISH[kind](); EXTRAS[kind](); furnishing = false;
     const out = [];
     for (const [name, list] of Object.entries(lists)) if (list.length) { out.push({ geo: merge(list), mat: mats[name] }); list.length = 0; }
-    return out;
+    mute = null;
+    return { meshes: out, hits };
   }
   return {
     template,
