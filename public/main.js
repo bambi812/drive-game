@@ -121,9 +121,11 @@ function terrainColor(i, j, o) {
   c.lerp(col.alpine, sstep((h - 150) / 55)).lerp(col.pale, sstep((h - 215) / 45));
   const rocky = Math.max(sstep((slope - 0.5) / 0.4), sstep((h - 235 + n * 50) / 60) * 0.85);
   const lush = sstep((x - 2920) / 320);                                   // the green highlands: grass and forest right up the slopes
-  if (rocky > 0) { tmp.copy(col.rock).multiplyScalar(0.72 + 0.5 * W.fbm(x / 90 + h / 13, z / 90 + h / 17)); c.lerp(tmp, rocky * (1 - 0.82 * lush)); }   // banded rock faces
+  if (rocky > 0) { tmp.copy(col.rock).multiplyScalar(0.7 + 0.35 * W.fbm(x / 55, z / 55) + 0.2 * W.fbm(x / 17 + 9, z / 17 + h / 60)); c.lerp(tmp, rocky * (1 - 0.82 * lush)); }   // mottled rock faces
   const snow = sstep((h - 205 + (n - 0.5) * 90) / 34) * (1 - 0.75 * sstep((slope - 0.85) / 0.5));
-  if (lush > 0) { tmp.copy(col.grass).lerp(col.dark, sstep((W.fbm(x / 75 + 3, z / 75) - 0.4) / 0.2)).lerp(col.grass2, n * 0.5); c.lerp(tmp, 0.8 * lush * (1 - sstep((h - 230) / 40))); }
+  if (lush > 0) { tmp.copy(col.grass).lerp(col.dark, sstep((W.fbm(x / 75 + 3, z / 75) - 0.4) / 0.2)).lerp(col.grass2, n * 0.5); c.lerp(tmp, 0.8 * lush * (1 - sstep((h - 230) / 40)));
+    const crag = lush * sstep((h - 95 + (W.fbm(x / 60 + 8, z / 60) - 0.5) * 150) / 55) * sstep((slope - 0.3) / 0.4);          // bare crags break through the forest higher up
+    if (crag > 0) { tmp.copy(col.rock).multiplyScalar(0.75 + 0.5 * W.fbm(x / 28, z / 28)); c.lerp(tmp, crag); } }
   const north = sstep((-z - 2600) / 650) * (1 - sstep((x - 2800) / 450)), white = north * sstep((h - 46 + (n - 0.5) * 40) / 20) * (1 - 0.7 * sstep((slope - 0.9) / 0.5));   // the far north is under snow much lower down
   const sandy = h > -0.5 ? W.dryness(x, z) : 0, dry = sandy > 0.5;
   if (sandy > 0) { sand.copy(col.desert).lerp(col.desert2, n); if (slope > 0.3 || h < 22) { tmp.copy(col.mesa).multiplyScalar(0.75 + 0.5 * W.fbm(x / 60, h / 3.5)); sand.lerp(tmp, Math.max(sstep((slope - 0.3) / 0.35), 1 - sstep((h - 12) / 10))); } c.lerp(sand, sandy); }
@@ -231,20 +233,22 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   const cells = new Map(), cell = (mat, x, z) => { const k = mat + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { mat, pos: [], uv: [], idx: [] }); return c; };
   const quad = (c, v) => { const o = c.pos.length / 3; for (const [x, y, z] of v) { c.pos.push(x, y, z); c.uv.push(x / 2.4, z / 2.4); } c.idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); };
   const main = []; for (let i = 0; i <= ROAD.N; i += 2) { const k = i % ROAD.N; main.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k], tx: ROAD.TX[k], tz: ROAD.TZ[k] }); }
-  const town = p => { const d = W.districtAt(p.x, p.z, 1.02); return d && d.kind !== 'airfield' && W.carve(p.x, p.z) < 0.2; };
+  const SHOPPY = ['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown'];
+  // how far from the road centre the pavement reaches at a point (0 = none): in the shop streets it runs up to the shop fronts
+  const reach = (p, half) => { const d = W.districtAt(p.x, p.z, 1.02); return !d || d.kind === 'airfield' || p.y - terrainH(p.x, p.z) > 1 ? 0 : SHOPPY.includes(d.kind) ? 11.2 : half + 3.1; };
   for (const [pts, half] of [[main, W.ROAD_HALF], ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] !== 'ring' && W.SIDE_ROADS.kinds[i] !== 'track').map(p => [p, W.SIDE_HALF])]) {
     const at = (p, lat, up) => [p.x - p.tz * lat, p.y + (p.cross || 0) * lat + up, p.z + p.tx * lat], inner = half + 0.3;
-    const wide = p => ['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown'].includes(W.districtAt(p.x, p.z, 1.02)?.kind) ? 11.2 : half + 3.1;   // in the shop streets the pavement runs up to the shop fronts
-    const dense = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 2)); for (let k = 0; k < n; k++) { const f = k / n; dense.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f, cross: (a.cross || 0) + ((b.cross || 0) - (a.cross || 0)) * f }); } }
+    const dense = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 2.6)); for (let k = 0; k < n; k++) { const f = k / n; dense.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f, cross: (a.cross || 0) + ((b.cross || 0) - (a.cross || 0)) * f }); } }
+    for (const p of dense) p.w = reach(p, half);
     let lastZebra = -99;
     for (const side of [-1, 1]) {
       let prev = null;
       dense.forEach((p, i) => {
-        const outer = town(p) ? wide(p) : 0, free = outer > 0 && [inner, (inner + outer) / 2, outer].every(l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; });
-        if (free && prev) { const c = cell('walk', p.x, p.z), po = wide(prev); quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
+        const outer = p.w, free = outer > 0 && [inner, (inner + outer) / 2, outer].every(l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; });
+        if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.w; quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
           quad(c, [at(prev, side * inner, -0.05), at(prev, side * inner, 0.11), at(p, side * inner, -0.05), at(p, side * inner, 0.11)]); quad(c, [at(prev, side * po, -0.3), at(prev, side * po, 0.11), at(p, side * outer, -0.3), at(p, side * outer, 0.11)]); }
         // the pavement stops here: paint a crossing a few metres back
-        if (side > 0 && !free && prev && town(p) && i > 6 && i - lastZebra > 14) { const q = dense[i - 4]; lastZebra = i; if (town(q) && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
+        if (side > 0 && !free && prev && p.w && i > 5 && i - lastZebra > 11) { const q = dense[i - 3]; lastZebra = i; if (q.w && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
             for (let l = -half + 0.6; l < half - 0.5; l += 1.2) quad(c, [at(q, l, 0.07), at(q, l + 0.55, 0.07), at(r, l, 0.07), at(r, l + 0.55, 0.07)]); } }
         prev = free ? p : null;
       });

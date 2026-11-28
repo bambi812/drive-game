@@ -93,7 +93,9 @@ export function terrainMaterial(tex) {
         vec3 dtl = sp.x * mix(dg, grit * 2.0, soil) + sp.y * ds + vec3(sp.z * dr + sp.w * dp);
         dtl = mix(vec3(1.0), dtl, nearK);
         vec3 patches = mix(vec3(0.84, 0.96, 0.96), vec3(1.22, 1.04, 0.70), smoothstep(0.4, 0.62, big)) * (0.70 + 0.60 * mid) * (0.86 + 0.28 * fine);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.235, 0.205, 0.17) * (0.65 + 0.8 * fine) * (0.85 + 0.3 * sin(vWP.y * 0.45 + mid * 9.0)), cliff);
+        float red = smoothstep(1.15, 1.45, diffuseColor.r / max(diffuseColor.g, 0.001));        // only desert rock lies in strata
+        vec3 stone = mix(vec3(0.225, 0.215, 0.195) * (0.55 + 0.9 * mid), vec3(0.235, 0.19, 0.15) * (0.85 + 0.3 * sin(vWP.y * 0.45 + mid * 9.0)), red) * (0.65 + 0.75 * fine);
+        diffuseColor.rgb = mix(diffuseColor.rgb, stone, cliff * (0.7 + 0.3 * smoothstep(0.35, 0.65, big)));
         diffuseColor.rgb *= clamp(dtl, 0.4, 1.7) * mix(vec3(1.0), patches, sp.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.125, 0.062) * mix(vec3(1.0), grit * 2.0, nearK) * (0.75 + 0.5 * mid), soil * 0.85);
         float tH = nearK * (sp.x * mix(dot(dg, vec3(0.333)) * 0.06, grit.r * 0.035, soil) + sp.y * dot(ds, vec3(0.333)) * 0.025 + sp.z * dr * 0.4 + sp.w * dp * 0.008);`)

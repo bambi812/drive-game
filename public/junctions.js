@@ -25,19 +25,21 @@ export function buildJunctions({ scene, roads, asphalt, paint }) {
   const grids = roads.map(grid), pos = [], uv = [], idx = [], lp = [], li = [];
   const quad = (P, I, T, corners) => { const o = P.length / 3; for (const [x, y, z] of corners) { P.push(x, y, z); if (T) T.push(x / 12, z / 16); } I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); };   // wound to face up
   let count = 0;
+  const boxes = roads.map(r => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of r.pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z; } return { x0: x0 - 24, x1: x1 + 24, z0: z0 - 24, z1: z1 + 24 }; });   // most pairs of streets are nowhere near each other
   roads.forEach((A, a) => roads.forEach((B, b) => {
-    if (a === b) return;
-    const gb = grids[b], reachA = A.half + (A.shoulder || 0);
+    const m = boxes[a], n = boxes[b];
+    if (a === b || m.x0 > n.x1 || m.x1 < n.x0 || m.z0 > n.z1 || m.z1 < n.z0) return;
+    const gb = grids[b], reachA = A.half + (A.shoulder || 0), step = A.rank < 1 || B.rank < 1 ? 0.65 : STEP;   // back streets need less fine paving
     // pave: strips of A that lie on B (the shoulder of A is included, so it never crosses B)
     for (let i = 0; i + 1 < A.pts.length; i++) {
-      const p = A.pts[i], q = A.pts[i + 1]; if (near(B, gb, p.x, p.z).d > A.half + B.half + 4) continue;
-      const ex = q.x - p.x, ez = q.z - p.z, len = Math.hypot(ex, ez); if (len < 1e-3) continue; const nx = -ez / len, nz = ex / len, own = (t, l) => p.y + (q.y - p.y) * t + ((p.cross || 0) + ((q.cross || 0) - (p.cross || 0)) * t) * l, rows = Math.max(1, Math.round(len / STEP));
+      const p = A.pts[i], q = A.pts[i + 1]; if (p.x < n.x0 || p.x > n.x1 || p.z < n.z0 || p.z > n.z1 || near(B, gb, p.x, p.z).d > A.half + B.half + 4) continue;
+      const ex = q.x - p.x, ez = q.z - p.z, len = Math.hypot(ex, ez); if (len < 1e-3) continue; const nx = -ez / len, nz = ex / len, own = (t, l) => p.y + (q.y - p.y) * t + ((p.cross || 0) + ((q.cross || 0) - (p.cross || 0)) * t) * l, rows = Math.max(1, Math.round(len / step));
       for (let r = 0; r < rows; r++) {
         const t0 = r / rows, t1 = (r + 1) / rows, tm = (t0 + t1) / 2; let from = null;
         const flush = to => { if (from === null) return; const corner = (t, l) => { const x = p.x + ex * t + nx * l, z = p.z + ez * t + nz * l, h = near(B, gb, x, z); return [x, Math.max(own(t, l), h.d < B.half ? h.y : -1e9) + 0.012, z]; };
           quad(pos, idx, uv, [corner(t0, from), corner(t0, to), corner(t1, from), corner(t1, to)]); from = null; count++; };
-        for (let l = -reachA; l <= reachA + 1e-6; l += STEP) { const x = p.x + ex * tm + nx * l, z = p.z + ez * tm + nz * l, h = near(B, gb, x, z);
-          const on = h.d <= B.half - 0.15 && Math.abs(h.y - own(tm, l)) < 1.5; if (on && from === null) from = l - STEP / 2; else if (!on) flush(l - STEP / 2); }
+        for (let l = -reachA; l <= reachA + 1e-6; l += step) { const x = p.x + ex * tm + nx * l, z = p.z + ez * tm + nz * l, h = near(B, gb, x, z);
+          const on = h.d <= B.half - 0.15 && Math.abs(h.y - own(tm, l)) < 1.5; if (on && from === null) from = l - step / 2; else if (!on) flush(l - step / 2); }
         flush(reachA);
       }
     }

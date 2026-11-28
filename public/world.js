@@ -428,7 +428,7 @@ function relief(x, z) {
 }
 
 // ---------- height field ----------
-export const TERRAIN = { H: new Float32Array(NX * NZ), D: new Float32Array(NX * NZ), DS: new Float32Array(NX * NZ) };   // height, distance to main road, distance to side road
+export const TERRAIN = { C: new Float32Array(NX * NZ), H: new Float32Array(NX * NZ), D: new Float32Array(NX * NZ), DS: new Float32Array(NX * NZ) };   // height, distance to main road, distance to side road
 (() => {
   const N = NX * NZ, near = new Float32Array(N).fill(1e9), ny = new Float32Array(N);
   TERRAIN.D.fill(1e9); TERRAIN.DS.fill(1e9);
@@ -461,9 +461,42 @@ export const TERRAIN = { H: new Float32Array(NX * NZ), D: new Float32Array(NX * 
       const shore = sstep((seaward(x, z) + 75) / 55); if (shore > 0 && h < 14) h = lerp(h, Math.min(h, 1.7), shore * open);   // sandy shore
     }
     for (const p of PADS) { const w = (1 - sstep((Math.hypot(x - p.x, z - p.z) - p.r) / p.blend)) * sstep((d - 13) / 8); if (w > 0) h = lerp(h, p.h, w); }
-    TERRAIN.H[o] = h - carve(x, z);
+    TERRAIN.H[o] = h - (TERRAIN.C[o] = carve(x, z));
   }
+  erode(TERRAIN.H, (i, j) => { const x = BOUNDS.x0 + i * CELL, z = BOUNDS.z0 + j * CELL, o = i + j * NX; return Math.min(sstep((Math.min(near[o], farAt(x, z)) - 22) / 60), flatAround(x, z), sstep(-seaward(x, z) / 90), 1 - sstep(TERRAIN.C[o] * 4), ...PADS.map(p => sstep((Math.hypot(x - p.x, z - p.z) - p.r - p.blend) / 30))); });
 })();
+
+// ---------- weathering: rain runs down the mountains and cuts gullies, leaving spurs and ridges; too-sharp spikes crumble ----------
+// Roads, towns and water are left exactly as they were (weight 0 there).
+function erode(H, weightAt) {
+  const E = Float32Array.from(H), rnd = mulberry(4242), high = [];
+  for (let j = 3; j < NZ - 4; j++) for (let i = 3; i < NX - 4; i++) if (H[i + j * NX] > 38) high.push(i + j * NX);
+  const brush = []; { let sum = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const w = 2.1 - Math.hypot(i, j); if (w > 0) { brush.push([i + j * NX, w]); sum += w; } } for (const b of brush) b[1] /= sum; }
+  for (let n = Math.round(high.length * 0.22); n > 0; n--) {
+    const start = high[(rnd() * high.length) | 0]; let x = start % NX + rnd(), z = ((start / NX) | 0) + rnd(), dx = 0, dz = 0, speed = 1, water = 1, load = 0;
+    for (let step = 0; step < 36; step++) {
+      const i = x | 0, j = z | 0, u = x - i, v = z - j, o = i + j * NX, a = E[o], b = E[o + 1], c = E[o + NX], d = E[o + NX + 1], h = a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+      dx = dx * 0.25 - ((b - a) * (1 - v) + (d - c) * v) * 0.75; dz = dz * 0.25 - ((c - a) * (1 - u) + (d - b) * u) * 0.75;
+      const len = Math.sqrt(dx * dx + dz * dz); if (len < 1e-6) break; dx /= len; dz /= len; x += dx; z += dz;
+      if (x < 3 || z < 3 || x >= NX - 4 || z >= NZ - 4) break;
+      const i2 = x | 0, j2 = z | 0, u2 = x - i2, v2 = z - j2, p = i2 + j2 * NX, dh = E[p] * (1 - u2) * (1 - v2) + E[p + 1] * u2 * (1 - v2) + E[p + NX] * (1 - u2) * v2 + E[p + NX + 1] * u2 * v2 - h;
+      const room = Math.max(-dh, 0.2) * speed * water * 0.9;
+      if (dh > 0 || load > room) { const drop = dh > 0 ? Math.min(dh, load) : (load - room) * 0.25; load -= drop; E[o] += drop * (1 - u) * (1 - v); E[o + 1] += drop * u * (1 - v); E[o + NX] += drop * (1 - u) * v; E[o + NX + 1] += drop * u * v; }
+      else { const take = Math.min((room - load) * 0.32, -dh); for (const [off, w] of brush) E[o + off] -= take * w; load += take; }
+      speed = Math.min(6, Math.sqrt(Math.max(0, speed * speed - dh * 0.5))); water *= 0.975;
+    }
+  }
+  for (let pass = 0; pass < 5; pass++) for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { const o = i + j * NX, h = E[o]; if (h < 25) continue;       // loose rock slides down
+    let low = o + 1; if (E[o - 1] < E[low]) low = o - 1; if (E[o + NX] < E[low]) low = o + NX; if (E[o - NX] < E[low]) low = o - NX;
+    const over = h - E[low] - 10.5; if (over > 0) { E[o] -= over * 0.35; E[low] += over * 0.35; } }
+  for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { const o = i + j * NX; if (E[o] === H[o]) continue; const w = weightAt(i, j); if (w > 0) H[o] += (E[o] - H[o]) * w; }
+}
+
+// how deep the land is cut away here, from the grid: much cheaper than carve() when thousands of lots ask
+export function carveNear(x, z) {
+  const i = Math.min(NX - 2, Math.max(0, Math.floor((x - BOUNDS.x0) / CELL))), j = Math.min(NZ - 2, Math.max(0, Math.floor((z - BOUNDS.z0) / CELL))), o = i + j * NX, C = TERRAIN.C;
+  return Math.max(C[o], C[o + 1], C[o + NX], C[o + NX + 1]);
+}
 
 // terrain height, bilinear on the same triangulation as the mesh (diagonal b-c)
 export function terrainH(x, z) {

@@ -116,8 +116,10 @@ export function buildScenery({ scene, rnd, merge, paint, instances, foliage, sol
   }
   for (let n = 0; n < 30000 * more && bush.length < 2200 * more; n++) { const [x, z] = anywhere(), h = isDesert(x, z) || isSnow(x, z) ? null : open(x, z, 10); if (h !== null) { const s = R(0.5, 1.4); bush.push({ x, y: h - 0.15, z, ry: R(0, 6), sx: s, sy: s * R(0.8, 1.2), sz: s, c: tint() }); } }
   // forest up the sides of the green highlands (too far from the road to drive into)
-  for (let n = 0, got = 0; n < 60000 && got < 4500; n++) { const x = R(3060, B.x1 - 90), z = R(B.z0 + 90, 150), h = W.terrainH(x, z); if (h < 3 || h > 200 || W.terrainSlope(x, z) < 0.22 || W.terrainSlope(x, z) > 1.25 || roadDist(x, z, 30) < 24 || taken(x, z) || W.districtAt(x, z, 1.1) || W.fbm(x / 140, z / 140) < 0.4) continue;
-    const s = R(0.8, 1.5); (rnd() < 0.65 ? pine : broad).push({ x, y: h - 0.9 * s, z, ry: R(0, 6), sx: s, sy: s * R(0.9, 1.3), sz: s, c: tint() }); got++; }
+  // Trees stand thick up to a ragged tree line and thin out on cliffs, so the mountains have a scale and are not bare cones.
+  for (const [x0, x1, z0, z1, want, top, firs] of [[3060, B.x1 - 90, B.z0 + 90, 150, 15000, 175, 0.7], [B.x0 + 90, 2950, B.z0 + 90, -1350, 9000, 150, 1]])
+    for (let n = 0, got = 0; n < want * 14 && got < want; n++) { const x = R(x0, x1), z = R(z0, z1); if (W.fbm(x / 140, z / 140) < 0.39) continue; const h = W.terrainH(x, z); if (h < 11 || h > top + 70 * (W.fbm(x / 45, z / 45) - 0.5) || isDesert(x, z)) continue; const sl = W.terrainSlope(x, z); if (sl < 0.12 || sl > 1.4 || roadDist(x, z, 24) < 17 || taken(x, z) || W.districtAt(x, z, 1.1)) continue;
+      const s = R(0.8, 1.5), fir = rnd() < firs; (fir ? pine : broad).push({ x, y: h - 0.9 * s, z, ry: R(0, 6), sx: s, sy: s * R(0.9, 1.3), sz: s, c: z < -2950 && x < 3100 ? frost() : tint() }); got++; }
   // desert: cacti, dry scrub and boulders
   const arm = (x, y, h) => [paint(new THREE.CylinderGeometry(0.22, 0.22, 0.9, 7).rotateZ(Math.PI / 2).translate(x / 2, y, 0), '#4f7a46'), paint(new THREE.CylinderGeometry(0.22, 0.22, h, 7).translate(x, y + h / 2, 0), '#4f7a46')];
   const cactusG = merge([paint(new THREE.CylinderGeometry(0.34, 0.4, 4.6, 9).translate(0, 2.2, 0), '#4f7a46'), ...arm(0.9, 2, 1.6), ...arm(-0.9, 2.6, 1.2)]), boulders = [], scrub = [];

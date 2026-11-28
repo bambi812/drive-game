@@ -318,7 +318,7 @@ export function buildTown(c) {
   function claim(cx, cz, w, d, ry = 0, spread = 1.8, road = 9.2) {
     let lo = 1e9, hi = -1e9;
     if (!vacant(rect(cx, cz, w, d, ry))) return false;
-    if (!footprint(cx, cz, w, d, ry, (x, z) => { if (W.anyRoadDist(x, z, 14) < road || W.carve(x, z) > 0.15 || W.pavedAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
+    if (!footprint(cx, cz, w, d, ry, (x, z) => { if (W.anyRoadDist(x, z, 14) < road || W.carveNear(x, z) > 0.15 || W.pavedAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
     H = lo + (hi - lo) * 0.5; reserve(cx, cz, w, d, ry); return true;
   }
   // nearest free axis-aligned lot to a wanted spot
@@ -508,7 +508,7 @@ export function buildTown(c) {
       for (; next < along + len; ) {
         const f = (next - along) / len, p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f };
         const d = W.districtAt(p.x, p.z, 1.12); if (!d) { next += 8; continue; }
-        next += frontage(d.kind, p, side) || 1.5;
+        next += frontage(d.kind, p, side) || 2.5;
       }
       along += len;
     }
