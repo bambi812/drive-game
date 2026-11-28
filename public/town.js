@@ -113,6 +113,7 @@ export function buildTown(c) {
     solid: std({ roughness: 0.8 }), vsign: std({ map: vTex, emissiveMap: vTex, emissive: 0x777777, side: THREE.DoubleSide }),
     pave: std({ map: paveTex, roughness: 0.92 }), lot: std({ map: lotTex, roughness: 0.95, ...flatOff }), drive: std({ map: lotTex, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), path: std({ map: paveTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), lawn: std({ map: lawnTex, roughness: 1, ...flatOff }), flat: std({ roughness: 0.85, ...flatOff }),
     window: new THREE.MeshStandardMaterial({ color: 0x9fd0ea, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.28 }),
+    shopGlass: new THREE.MeshStandardMaterial({ color: 0xbfe2f2, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.14, depthWrite: false }),
     water: new THREE.MeshStandardMaterial({ color: 0x2f8fb5, roughness: 0.05, metalness: 0.3, ...flatOff }),
     neon: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   };
@@ -162,14 +163,12 @@ export function buildTown(c) {
     put(boxFaces(w, 0.1, rec, [3], 0.25, '#6d665c'), 0, sh + 0.05, zf - rec / 2);
     put(face(w + 0.1, 0.14, rec + 0.2, '#cfc8b8'), 0, gh - 0.02, zf - rec / 2 + 0.05);
     for (const s of [-1, 1]) put(face(0.24, sh, rec, '#8d867a'), s * (w / 2 - 0.12), sh / 2, zf - rec / 2);
-    const inner = w - 0.4, door = ((door0 + 50) / 512 - 0.5) * inner, dw = 100 / 512 * inner, goods = set ? ['#d94a3a', '#e8b53a', '#d98a5a', '#f2efe6'] : ['#2f8fb5', '#4f9a3e', '#f2efe6', '#8d5bb5'];
+    const inner = w - 0.4, door = ((door0 + 50) / 512 - 0.5) * inner, dw = 100 / 512 * inner;
     for (const [a, b] of [[-w / 2 + 0.24, door - dw / 2], [door + dw / 2, w / 2 - 0.24]]) {
       const len = b - a, x = (a + b) / 2; if (len < 0.5) continue;
       put(face(len, 0.5, 0.2, '#4a4540'), x, 0.25, zf - 0.1);
       glass.push(paint(new THREE.PlaneGeometry(len, sh - 0.5), '#ffffff').translate(x, 0.5 + (sh - 0.5) / 2, zf - 0.07));
       put(face(len, 0.07, 0.1, frame), x, sh - 0.05, zf - 0.07); put(face(0.06, sh - 0.5, 0.1, frame), x, 0.5 + (sh - 0.5) / 2, zf - 0.07);
-      put(face(len - 0.1, 0.08, 0.45, '#8a6a4a'), x, 0.72, zf - 0.42);
-      for (let k = a + 0.3, n = 0; k < b - 0.2; k += 0.55 + ((n * 7) % 4) * 0.1, n++) { const h = 0.18 + ((n * 5 + set * 3) % 7) * 0.055; put(face(0.2 + (n % 3) * 0.07, h, 0.24, goods[(n + set) % 4]), k, 0.76 + h / 2, zf - 0.42); }
     }
     for (const s of [-1, 1]) put(face(0.09, sh, 0.12, frame), door + s * dw / 2, sh / 2, zf - 0.07);
     put(face(dw, 0.09, 0.12, frame), door, 2.5, zf - 0.07);
@@ -178,15 +177,23 @@ export function buildTown(c) {
     put(face(dw + 0.2, 0.1, 0.45, '#9a948a'), door, 0.05, zf + 0.15);
     return { solid: merge(solid), glass: merge(glass), at: [] };
   }
-  // the ground floor of a shop, in real depth: the painted interior set back and the relief kit in front of it
-  function storefront(cx, cz, ry, w, type, tint) {
-    const d = 10, gh = 4.2, sh = 2.9, rec = 0.8, zf = d / 2, put = (mat, g, y, z) => add(mat, cx, cz, place(g, cx, cz, ry, 0, y, z));
-    put('solid', B(w, gh, d - rec, 0, 0, 0, tint), gh / 2, -rec / 2);
-    put('shop', atlasPart(type, w - 0.4, sh, 0, 0.69), sh / 2, zf - rec + 0.02);
-    put('shop', atlasPart(type, w - 0.3, gh - sh - 0.16, 0.7, 0.985), (sh + gh) / 2, zf + 0.02);
-    const set = SHOPS[type][4] === 'food' || SHOPS[type][4] === 'cafe' ? 1 : 0, key = DOORS[type] + ':' + set;
-    (KIT[key] ||= frontKit(DOORS[type], set)).at.push({ x: cx, y: H, z: cz, ry, sx: w / 10, sy: 1, sz: 1 });
+  // one shop bay, `depth` deep behind the front at local z = off: walls, sign, glazed front and a record of the room, which
+  // interiors.js furnishes when the camera comes near (until then a painted picture of it stands behind the glass)
+  const KIND = ['sushi', 'trattoria', 'trattoria', 'cafe', 'bakery', 'market', 'pharmacy', 'books', 'fashion', 'electronics', 'flowers', 'burger', 'bank', 'arcade', 'market', 'music'];
+  const fronts = [];
+  function bay(cx, cz, ry, lx, off, w, depth, type, tint) {
+    const gh = 4.2, sh = 2.9, rec = 0.8, deep = depth - rec, mid = off - rec - deep / 2, put = (mat, g, x, y, z) => add(mat, cx, cz, place(g, cx, cz, ry, x, y, z));
+    put('solid', B(w, gh, 0.2, 0, 0, 0, tint), lx, gh / 2, off - depth + 0.1);
+    for (const s of [-1, 1]) put('solid', B(0.12, gh, deep, 0, 0, 0, tint), lx + s * (w / 2 - 0.06), gh / 2, mid);
+    put('solid', B(w, 0.2, deep, 0, 0, 0, tint), lx, gh - 0.1, mid);
+    put('shop', atlasPart(type, w - 0.3, gh - sh - 0.16, 0.7, 0.985), lx, (sh + gh) / 2, off + 0.02);
+    const set = SHOPS[type][4] === 'food' || SHOPS[type][4] === 'cafe' ? 1 : 0, key = DOORS[type] + ':' + set, [kx, kz] = at(cx, cz, ry, lx, off - 5);
+    (KIT[key] ||= frontKit(DOORS[type], set)).at.push({ x: kx, y: H, z: kz, ry, sx: w / 10, sy: 1, sz: 1 });
+    const front = off - 0.1, sz = (front - (off - depth + 0.2)) / 10.54, [ix, iz] = at(cx, cz, ry, lx, front - 5.3 * sz), [fx, fz] = at(cx, cz, ry, lx, off);
+    fronts.push({ x: ix, y: H + 0.06, z: iz, ry, sx: (w - 0.3) / 11.4, sz, kind: KIND[type], fx, fz, painted: place(atlasPart(type, w - 0.4, sh, 0, 0.69), cx, cz, ry, lx, sh / 2, off - rec + 0.02) });
   }
+  // the ground floor of a shop
+  function storefront(cx, cz, ry, w, type, tint) { bay(cx, cz, ry, 0, 5, w, 10, type, tint); }
   const STYLES = [
     { mat: 'apt', tints: WALLS, trim: '#e8e2d4', sills: true },
     { mat: 'brick', tints: ['#ffffff', '#f0ddd2', '#d8c4b4', '#f6e6c8'], trim: '#ded4c2', sills: true },
@@ -265,8 +272,13 @@ export function buildTown(c) {
   const GLASS = ['#8fb9d8', '#7aa6c4', '#93c9cf', '#8497ad', '#6f8aa6', '#a7c3d6'];
   function tower(cx, cz, w, d, floors, kind) {
     const tint = pick(kind === 'glass' ? GLASS : WALLS), pod = 4.6, add1 = (mat, g) => add(mat, cx, cz, g); c.solidBox(cx, cz, w / 2 + 1, d / 2 + 1);
-    add1('solid', B(w + 1.9, pod, d + 1.9, cx, H + pod / 2, cz, '#cfcac0'));
-    for (const [ry, len, off] of [[0, w + 2, d / 2 + 1], [PI, w + 2, d / 2 + 1], [PI / 2, d + 2, w / 2 + 1], [-PI / 2, d + 2, w / 2 + 1]]) { const n = Math.max(1, Math.round(len / 10)); for (let i = 0; i < n; i++) add1('shop', place(atlasQuad(pick(ANY), len / n - 0.15, pod - 0.1), cx, cz, ry, -len / 2 + (i + 0.5) * len / n, pod / 2, off)); }
+    const W2 = w + 1.9, D2 = d + 1.9, dep = Math.min(7, D2 / 2 - 0.3), sides = D2 - 2 * dep >= 7 && W2 - 2 * dep >= 4, STONE = '#cfcac0';
+    add1('solid', B(sides ? W2 - 2 * dep : W2, pod, D2 - 2 * dep, cx, H + pod / 2, cz, STONE)); add1('solid', B(W2, pod - 4.2, D2, cx, H + (pod + 4.2) / 2, cz, STONE));
+    for (const [ry, old, len, off] of [[0, w + 2, W2, D2 / 2], [PI, w + 2, W2, D2 / 2], [PI / 2, d + 2, sides ? D2 - 2 * dep : 0, W2 / 2], [-PI / 2, d + 2, sides ? D2 - 2 * dep : 0, W2 / 2]]) {
+      const types = Array.from({ length: Math.max(1, Math.round(old / 10)) }, () => pick(ANY)), n = Math.max(1, Math.round(len / 10));
+      if (len) for (let i = 0; i < n; i++) bay(cx, cz, ry, -len / 2 + (i + 0.5) * len / n, off, len / n, dep, types[i % types.length], STONE);
+      else add1('glass', place(boxFaces(D2 - 3, 2.6, 0.1, [4], 1 / 16, '#bcd6e8'), cx, cz, ry, 0, 2.1, off + 0.01));
+    }
     add1('solid', B(w + 3, 0.5, d + 3, cx, H + pod + 0.25, cz, '#80858e'));
     const skin = kind === 'glass' ? pick(['glass', 'glass', 'ribbon', 'ribbon']) : pick(['apt', 'brick', 'modern', 'modern', 'shutter']);
     const hue = skin === 'brick' ? pick(['#ffffff', '#ecd8cc', '#d8c0ae']) : skin === 'ribbon' ? pick(['#e8e2d6', '#d8d4cc', '#c9b8a0', '#f2f2ee', '#b8c0c8', '#c89a84']) : skin === 'modern' ? pick(['#ffffff', '#e8e4da', '#b9c0c8', '#d8c8ac']) : tint;
@@ -328,15 +340,19 @@ export function buildTown(c) {
   // ---------------------------------------------------------------- the big buildings
   function mall(x0, z0, x1, z1, name) {
     const cx = (x0 + x1) / 2, w = x1 - x0 - 16, d = 40, cz = z0 + 6 + d / 2, h = 17, front = cz + d / 2, add1 = (mat, g) => add(mat, cx, cz, g);
-    add1('solid', B(w, h, d, cx, H + h / 2, cz, '#ece6da')); solidRect(cx, cz, w, d, 0);
+    add1('solid', B(w, h - 5, d, cx, H + 5 + (h - 5) / 2, cz, '#ece6da')); solidRect(cx, cz, w, d, 0);
+    add1('solid', B(w - 14, 5, d - 14, cx, H + 2.5, cz, '#ece6da')); add1('solid', B(w, 0.8, d, cx, H + 4.6, cz, '#ece6da'));
     for (const [y, th, col] of [[5.1, 0.7, '#b08a5a'], [10.8, 0.45, '#c9c2b4'], [h + 0.5, 1, '#8a8f98']]) add1('solid', B(w + 0.8, th, d + 0.8, cx, H + y, cz, col));
     for (const [ry, len, off] of [[0, w, d / 2], [PI, w, d / 2], [PI / 2, d, w / 2], [-PI / 2, d, w / 2]]) {      // shops all round, glazing above
-      const n = Math.round(len / 10); for (let i = 0; i < n; i++) { const lx = -len / 2 + (i + 0.5) * len / n; if (ry === 0 && Math.abs(lx) < 25) continue; add1('shop', place(atlasQuad(pick([8, 9, 7, 10, 3, 4, 13, 6]), len / n - 0.5, 4.6), cx, cz, ry, lx, 2.35, off + 0.05)); }
+      const long = ry === 0 || ry === PI, run = long ? len : len - 14, n = Math.round(run / 10), types = Array.from({ length: Math.round(len / 10) }, () => pick([8, 9, 7, 10, 3, 4, 13, 6])); let edge = run / 2;
+      for (let i = 0; i < n; i++) { const lx = -run / 2 + (i + 0.5) * run / n; if (ry === 0 && Math.abs(lx) < 25) continue; edge = Math.min(edge, Math.abs(lx) - run / n / 2); bay(cx, cz, ry, lx, off, run / n, 7, types[i % types.length], '#ece6da'); }
+      if (ry === 0) add1('solid', B(edge * 2, 4.2, 7, cx, H + 2.1, front - 3.5, '#ece6da'));
       for (const y of [8, 13.7]) add1('glass', place(boxFaces(len - 6, 4, 0.1, [4], 1 / 16, '#bcd6e8'), cx, cz, ry, 0, y, off + 0.03)); }
     // entrance atrium
-    add1('glass', boxFaces(46, 20, 9, [0, 1, 4], 1 / 16, '#a8d4ee').translate(cx, H + 10, front + 4.5)); add1('solid', B(48, 0.8, 10.5, cx, H + 20.4, front + 4.5, '#e8ecef')); c.solidBox(cx, front + 4.5, 23, 4.5);
+    add1('glass', boxFaces(46, 15, 9, [0, 1, 4], 1 / 16, '#a8d4ee').translate(cx, H + 12.5, front + 4.5)); add1('glass', boxFaces(46, 5, 9, [0, 1], 1 / 16, '#a8d4ee').translate(cx, H + 2.5, front + 4.5)); add1('solid', B(48, 0.8, 10.5, cx, H + 20.4, front + 4.5, '#e8ecef')); c.solidBox(cx, front + 4.5, 23, 4.5);
     add1('solid', B(52, 0.35, 6, cx, H + 5, front + 11, '#d64545')); for (const x of [-24, -12, 0, 12, 24]) { add1('solid', CYL(0.18, 0.18, 5, 8, cx + x, H + 2.5, front + 13.5, '#d9dde1')); c.solidAdd(cx + x, front + 13.5, 0.25); }
-    add1('shop', atlasQuad(3, 11, 4.4).translate(cx - 16, H + 2.3, front + 9.05)); add1('shop', atlasQuad(8, 11, 4.4).translate(cx + 16, H + 2.3, front + 9.05));
+    bay(cx, cz, 0, -16, d / 2 + 9.05, 11, 7, 3, '#dfe4e8'); bay(cx, cz, 0, 16, d / 2 + 9.05, 11, 7, 8, '#dfe4e8');
+    for (const [x, len] of [[8.25, 4.5], [22.25, 1.5]]) for (const s of [-1, 1]) add1('solid', B(len, 5, 0.3, cx + s * x, H + 2.5, front + 8.85, '#35546b')); add1('solid', B(46, 0.8, 0.4, cx, H + 4.6, front + 8.9, '#35546b'));
     add1('solid', B(12, 4.4, 0.2, cx, H + 2.2, front + 9.02, '#35546b')); for (const x of [-4, 0, 4]) add1('solid', B(0.18, 4.4, 0.1, cx + x, H + 2.2, front + 9.17, '#dfe4e8'));
     const tone = ['#b3243c', '#1f4f96', '#7b2d8b', '#1f6f50', '#c8641e'][name.length % 5];
     bigSign(cx, 22.6, front + 9.2, 0, 40, 4.2, name, 'SHOPPING MALL', tone, '#ffffff');
@@ -363,7 +379,7 @@ export function buildTown(c) {
   }
   function konbini(cx, cz) {                                                // faces +z, parking in front
     const add1 = (mat, g) => add(mat, cx, cz, g);
-    add1('solid', B(22, 4.4, 11, cx, H + 2.2, cz - 0.1, '#f2f2ee')); add1('shop', atlasQuad(5, 10.9, 4.2).translate(cx - 5.5, H + 2.1, cz + 5.45)); add1('shop', atlasQuad(5, 10.9, 4.2).translate(cx + 5.5, H + 2.1, cz + 5.45));
+    add1('solid', B(22, 4.4, 4, cx, H + 2.2, cz - 3.6, '#f2f2ee')); add1('solid', B(22, 0.2, 11, cx, H + 4.3, cz - 0.1, '#f2f2ee')); for (const x of [-5.5, 5.5]) bay(cx, cz, 0, x, 5.45, 11, 7, 5, '#f2f2ee');
     add1('solid', B(22.6, 0.7, 11.6, cx, H + 4.75, cz, '#e9ecef')); for (const [y, col] of [[4.6, '#ee7b22'], [4.85, '#1c9c4e']]) add1('solid', B(22.8, 0.2, 11.8, cx, H + y, cz, col));
     solidRect(cx, cz, 22, 11, 0); flatRect('lot', cx - 13, cz + 6, cx + 13, cz + 20, 0.06, '#d8d8d8', 8);
     for (let k = -3; k <= 3; k++) { I.bay.push({ x: cx + k * 3.1, y: H + 0.09, z: cz + 13, ry: 0 }); if (k < 3 && rnd() < 0.55) parkCar(cx + k * 3.1 + 1.55, cz + 13, PI); }
@@ -371,9 +387,10 @@ export function buildTown(c) {
   }
   function supermarket(x0, z0, x1, z1) {                                    // building on the east side, car park on the west
     const d = 34, w = z1 - z0 - 30, cx = x1 - d / 2 - 3, cz = (z0 + z1) / 2, ry = -PI / 2, add1 = (mat, g) => add(mat, cx, cz, g);
-    add1('solid', place(B(w, 9, d, 0, 0, 0, '#f0ede4'), cx, cz, ry, 0, 4.5, 0)); solidRect(cx, cz, w, d, ry);
+    add1('solid', place(B(w, 4.4, d, 0, 0, 0, '#f0ede4'), cx, cz, ry, 0, 6.8, 0)); solidRect(cx, cz, w, d, ry);
+    add1('solid', place(B(w, 4.6, d - 7, 0, 0, 0, '#f0ede4'), cx, cz, ry, 0, 2.3, -3.5)); add1('solid', place(B(w, 0.4, 7, 0, 0, 0, '#f0ede4'), cx, cz, ry, 0, 4.4, d / 2 - 3.5));
     add1('solid', place(B(w + 0.6, 1.1, d + 0.6, 0, 0, 0, '#2e8b45'), cx, cz, ry, 0, 8.6, 0));
-    const n = Math.round(w / 10); for (let i = 0; i < n; i++) add1('shop', place(atlasQuad(14, w / n - 0.2, 4.6), cx, cz, ry, -w / 2 + (i + 0.5) * w / n, 2.35, d / 2 + 0.05));
+    const n = Math.round(w / 10); for (let i = 0; i < n; i++) bay(cx, cz, ry, -w / 2 + (i + 0.5) * w / n, d / 2, w / n, 7, 14, '#f0ede4');
     add1('solid', place(B(w, 0.25, 3.4, 0, 0, 0, '#d6251f'), cx, cz, ry, 0, 4.9, d / 2 + 1.7));
     const [sx, sz] = at(cx, cz, ry, 0, d / 2 + 0.2); bigSign(sx, 7, sz, ry, 28, 2.6, 'SUPER FRESH', 'SUPERMARKET', '#ffffff', '#d6251f');
     carPark(x0 + 3, z0 + 6, x1 - d - 11, z1 - 6, 0.5);
@@ -381,8 +398,8 @@ export function buildTown(c) {
   }
   function cinema(cx, cz) {                                                 // faces -z (the avenue north of it)
     const add1 = (mat, g) => add(mat, cx, cz, g);
-    add1('solid', B(54, 15, 30, cx, H + 7.5, cz, '#3a2d4d')); solidRect(cx, cz, 54, 30, 0); add1('solid', B(55, 1, 31, cx, H + 15.5, cz, '#211a2e'));
-    for (let i = -2; i <= 2; i++) add1('shop', atlasQuad(i === 0 ? 13 : i % 2 ? 11 : 3, 10, 4.5).rotateY(PI).translate(cx + i * 10.5, H + 2.3, cz - 15.05));
+    add1('solid', B(54, 10.4, 30, cx, H + 9.8, cz, '#3a2d4d')); add1('solid', B(54, 4.6, 23, cx, H + 2.3, cz + 3.5, '#3a2d4d')); add1('solid', B(54, 0.4, 7, cx, H + 4.4, cz - 11.5, '#3a2d4d')); for (const s of [-1, 1]) add1('solid', B(0.75, 4.2, 7, cx + s * 26.625, H + 2.1, cz - 11.5, '#3a2d4d')); solidRect(cx, cz, 54, 30, 0); add1('solid', B(55, 1, 31, cx, H + 15.5, cz, '#211a2e'));
+    for (let i = -2; i <= 2; i++) bay(cx, cz, PI, -i * 10.5, 15, 10.5, 7, i === 0 ? 13 : i % 2 ? 11 : 3, '#3a2d4d');
     add1('solid', B(40, 0.8, 4, cx, H + 5.3, cz - 17, '#e8b53a')); for (let x = -19; x <= 19; x += 2) add1('solid', B(0.35, 0.25, 0.35, cx + x, H + 4.8, cz - 18.7, '#fff3b0'));
     bigSign(cx, 12.6, cz - 15.15, PI, 24, 3.8, 'CINEMA', '7 SCREENS', '#1a1026', '#ffd24d');
     ['NIGHT DRIFT', 'MOUNTAIN AIR', 'SKY CITY', 'LAST LAP'].forEach((t, i) => bigSign(cx - 19.5 + i * 13, 8.2, cz - 15.1, PI, 7, 4.6, t, 'NOW SHOWING', ['#7d1f2b', '#1f3f7d', '#17635a', '#6a4510'][i], '#ffffff'));
@@ -963,7 +980,15 @@ export function buildTown(c) {
   for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); list.length = 0; m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); }
 
   const G = list => merge(list);
-  for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'mid' }); instances(k.glass, mats.window, k.at, { cast: false, lod: 'small' }); }
+  for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'mid' }); instances(k.glass, mats.shopGlass, k.at, { cast: false, lod: 'small' }); }
+  { const cells = new Map();
+    for (const f of fronts) { const k = Math.floor(f.fx / 400) * 64 + Math.floor(f.fz / 400); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(f); }
+    for (const list of cells.values()) {
+      const m = new THREE.Mesh(merge(list.map(f => f.painted)), mats.shop), pos = m.geometry.attributes.position, full = pos.array.slice(); m.receiveShadow = true; scene.add(m);
+      list.forEach((f, i) => { const a = i * 18; delete f.painted;               // 6 corners of 3 numbers
+        f.hide = () => { for (let v = 0; v < 18; v++) pos.array[a + v] = full[a + v % 3]; pos.needsUpdate = true; };
+        f.show = () => { for (let v = 0; v < 18; v++) pos.array[a + v] = full[a + v]; pos.needsUpdate = true; }; });
+    } }
   instances(G([face(2.15, 0.1, 0.18, '#ded9cd').translate(0, 0.7, 0.02), face(2.15, 0.14, 0.1, '#ded9cd').translate(0, 2.68, -0.02)]), stdV, I.sill, { cast: false, lod: 'small' });
   instances(new THREE.BoxGeometry(10, 2.6, 3.9), new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.3 }), I.box, { cast: true, receive: true });
   const carGeo = (() => {                                                    // parked car: white paint takes the instance colour
@@ -1001,5 +1026,5 @@ export function buildTown(c) {
     for (const [[ax, az, ay], [bx, bz, by]] of wires) for (const [off, y] of [[-0.7, 8.65], [0.7, 8.65], [0, 8.05]]) { const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), px = -dz / len * off, pz = dx / len * off; o.position.set((ax + bx) / 2 + px, (ay + by) / 2 + y - 0.12, (az + bz) / 2 + pz); o.rotation.set(-Math.atan2(by - ay, len), Math.atan2(dx, dz), 0, 'YXZ'); o.scale.set(1, 1, Math.hypot(len, by - ay)); o.updateMatrix(); wm.setMatrixAt(n++, o.matrix); }
     wm.computeBoundingSphere(); scene.add(wm); }
 
-  return { lots, taken, civic, driveCars };
+  return { lots, taken, civic, driveCars, fronts };
 }

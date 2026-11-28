@@ -19,6 +19,7 @@ import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
 import { buildStreets } from './streets.js';
+import { createInteriors } from './interiors.js';
 import { SIGNALS } from './signals.js';
 import { createPedestrianView } from './pedestrians-view.js';
 import { EngineSound } from './engine-sound.js';
@@ -341,6 +342,7 @@ const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd })
 const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS) });
 const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
+const interiors = createInteriors({ scene, template: promenade.template, fronts: town.fronts });
 const cityLots = town.lots;
 {
   // streetlights: the main loop and every road wherever it runs through a district or over a bridge
@@ -1328,7 +1330,7 @@ function frame() {
   sun.position.copy(fx).addScaledVector(SUN_DIR, 400); sun.target.position.copy(fx);
   waterNormal.offset.set(t * 0.004, t * 0.002); waterU.uTime.value = t; clouds.position.x = (t * 6) % 600;
   if (!canDraw()) return;
-  hideFar(performance.now()); promenade.update(camera.position); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
+  hideFar(performance.now()); promenade.update(camera.position); interiors.update(camera, settings.drawDistance, performance.now()); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
   fpsAvg += (1 / Math.max(dt, 1e-3) - fpsAvg) * 0.05; if (mode === 'drive') { fxLines.draw(settings.quality === 'low' || !settings.speedLines ? 0 : Math.min(1, Math.max(0, (c.kmh - 160) / 140))); updateVoices(c, dt, t); rumble(c, navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null, performance.now()); } dbg.update(performance.now());
   if (settings.showFps && (frameNo = (frameNo + 1) % 20) === 0) setText('fps', Math.round(fpsAvg) + ' FPS');
   if (canDraw()) renderer.render(scene, camera);

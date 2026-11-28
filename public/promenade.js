@@ -15,7 +15,7 @@ const SHOPS = [   // [kind, name, second line, sign colour, text colour]  - firs
   ['shoes', 'STEP UP', 'SHOES', '#4a3b2f', '#ffd98a'], ['arcade', 'GAME PARK', 'ARCADE', '#4b1f8f', '#6ef7ff'], ['pharmacy', 'PHARMACY', 'HEALTH', '#1c8f57', '#ffffff'], ['sports', 'PEAK SPORT', 'OUTDOOR GEAR', '#14323f', '#9dff4d'], ['music', 'VINYL CLUB', 'RECORDS & GUITARS', '#2a1d33', '#ff8ad0'],
 ];
 const TERRACE = ['trattoria', 'cafe', 'sushi', 'icecream', 'burger', 'bakery', 'pizza'];
-const WALL_IN = { trattoria: '#d9a978', fashion: '#efece6', cafe: '#cbb294', books: '#9d8a6c', sushi: '#d8c9a8', electronics: '#c9d3de', icecream: '#f6d9e2', toys: '#bfe0f0', burger: '#f0e4d0', jewelry: '#3b4152', bakery: '#ecd2a6', market: '#e6efe2', barber: '#d5dce2', pizza: '#c98d6b', flowers: '#dfeacb', shoes: '#d8c8b4', arcade: '#2b2350', pharmacy: '#f2f6f4', sports: '#c4d2cc', music: '#4a3a52' };
+const WALL_IN = { bank: '#e4ded0', trattoria: '#d9a978', fashion: '#efece6', cafe: '#cbb294', books: '#9d8a6c', sushi: '#d8c9a8', electronics: '#c9d3de', icecream: '#f6d9e2', toys: '#bfe0f0', burger: '#f0e4d0', jewelry: '#3b4152', bakery: '#ecd2a6', market: '#e6efe2', barber: '#d5dce2', pizza: '#c98d6b', flowers: '#dfeacb', shoes: '#d8c8b4', arcade: '#2b2350', pharmacy: '#f2f6f4', sports: '#c4d2cc', music: '#4a3a52' };
 
 export function buildPromenade({ scene, merge, paint, canvasTex, instances, trees, solidAdd, solidBox }) {
   const P = W.PROMENADE, H = W.terrainH(P.x, P.z), FLOOR = H + 0.07;
@@ -47,8 +47,8 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   for (const [name, [map]] of Object.entries(art.surfaces)) mats['s_' + name] = new THREE.MeshBasicMaterial({ map, vertexColors: true });
 
   // ---------------------------------------------------------------- the current unit and its drawing helpers
-  let ux = P.x, uz = P.z, ry = 0;
-  const put = (list, g) => lists[list].push(g.rotateY(ry).translate(ux, FLOOR, uz));
+  let ux = P.x, uz = P.z, ry = 0, lift = FLOOR, mute = false;      // mute: modelling a room to be copied elsewhere, so no collisions
+  const put = (list, g) => lists[list].push(g.rotateY(ry).translate(ux, lift, uz));
   const world = (x, z) => ry ? [ux - x, uz - z] : [ux + x, uz + z];
   const geo = (w, h, d, x, y, z, col) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col);
   const E = (w, h, d, x, y, z, col) => put('ext', geo(w, h, d, x, y, z, col));
@@ -62,8 +62,8 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   const IG = g => put('inner', shade(g));
   let furnishing = false;
   const soft = (x, z, hw, hd, y = 0.012) => put('shadow', paint(new THREE.PlaneGeometry(hw * 2, hd * 2).rotateX(-PI / 2).translate(x, y, z), '#ffffff'));
-  const block = (x, z, hw, hd) => { const [a, b] = world(x, z); solidBox(a, b, hw, hd); if (furnishing) soft(x, z, hw * 1.5 + 0.12, hd * 1.5 + 0.12); };
-  const post = (x, z, r) => { const [a, b] = world(x, z); solidAdd(a, b, r); if (furnishing) soft(x, z, r * 1.7, r * 1.7); };
+  const block = (x, z, hw, hd) => { const [a, b] = world(x, z); if (!mute) solidBox(a, b, hw, hd); if (furnishing) soft(x, z, hw * 1.5 + 0.12, hd * 1.5 + 0.12); };
+  const post = (x, z, r) => { const [a, b] = world(x, z); if (!mute) solidAdd(a, b, r); if (furnishing) soft(x, z, r * 1.7, r * 1.7); };
 
   // ---------------------------------------------------------------- printed things: a tile of the atlas on a box, a can or a flat sheet
   const toTile = (g, name) => { const [u0, v0, u1, v1] = art.rect(name), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0)); return g; };
@@ -85,7 +85,7 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
       uv.setXY(i, (Math.abs(n.getX(i)) > 0.5 ? z : x) / per, (Math.abs(n.getY(i)) > 0.5 ? z : y) / per); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); }
     put('s_' + name, g);
   };
-  const FLOOR_OF = { trattoria: ['wood', '#e8d2bc'], fashion: ['wood', '#f4e6d2'], cafe: ['wood', '#d9bc9c'], books: ['wood', '#c8a888'], sushi: ['wood', '#f2dcc0'], electronics: ['tile', '#dfe4ea'], icecream: ['checker', '#ffd9e6'], toys: ['tile', '#ffeec8'], burger: ['checker', '#ffffff'], jewelry: ['marble', '#b9bccb'],
+  const FLOOR_OF = { bank: ['marble', '#efe9dc'], trattoria: ['wood', '#e8d2bc'], fashion: ['wood', '#f4e6d2'], cafe: ['wood', '#d9bc9c'], books: ['wood', '#c8a888'], sushi: ['wood', '#f2dcc0'], electronics: ['tile', '#dfe4ea'], icecream: ['checker', '#ffd9e6'], toys: ['tile', '#ffeec8'], burger: ['checker', '#ffffff'], jewelry: ['marble', '#b9bccb'],
     bakery: ['tile', '#f2d2ae'], market: ['tile', '#eef2ea'], barber: ['checker', '#f2ead8'], pizza: ['tile', '#d99a78'], flowers: ['tile', '#dfe6cc'], shoes: ['wood', '#eaddc8'], arcade: ['carpet', '#4a4272'], pharmacy: ['marble', '#f4faf7'], sports: ['wood', '#d8dccc'], music: ['wood', '#a8808a'] };
   const BACK_OF = { trattoria: ['brick', '#ffffff'], pizza: ['brick', '#f6e2d2'], bakery: ['brick', '#ffeedd'], cafe: ['brick', '#e0cabb'], music: ['brick', '#8a7090'], books: ['panel', '#c8a68a'], sushi: ['panel', '#f2dcc2'], barber: ['walltile', '#ffffff'], icecream: ['walltile', '#ffe6ee'], burger: ['walltile', '#fff2e4'], market: ['walltile', '#eef6ea'], pharmacy: ['walltile', '#ffffff'], flowers: ['walltile', '#e9f2da'] };
   const shell = kind => {
@@ -139,6 +139,16 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
 
   // ---------------------------------------------------------------- the twenty interiors (back wall at z = -5.2, door at z = +5.5)
   const FURNISH = {
+    bank() {
+      counter(0, -2.4, 9, '#1f3a6b', '#d9d0bd'); glass(9, 1.0, 0.05, 0, 1.55, -2.4); I(9, 0.06, 0.1, 0, 2.08, -2.4, '#c9a35b'); for (let x = -4.5; x <= 4.5; x += 2.25) I(0.07, 1.05, 0.1, x, 1.55, -2.4, '#c9a35b');
+      for (const x of [-3.4, -1.1, 1.1, 3.4]) { staff(x, -3.2, 0, '#1f3a6b'); I(0.5, 0.32, 0.04, x + 0.55, 1.24, -2.55, '#17181b'); glow(0.44, 0.27, 0.02, x + 0.55, 1.24, -2.575, '#9fd8ff'); }
+      IG(paint(new THREE.CylinderGeometry(1.15, 1.15, 0.2, 28).rotateX(PI / 2).translate(2.6, 1.5, -5.1), '#9aa2ac')); IG(paint(new THREE.CylinderGeometry(0.85, 0.85, 0.28, 28).rotateX(PI / 2).translate(2.6, 1.5, -5.06), '#c3c9d0')); IG(paint(new THREE.TorusGeometry(0.42, 0.05, 6, 22).translate(2.6, 1.5, -4.88), '#5a6068'));
+      for (let k = 0; k < 4; k++) IG(paint(new THREE.BoxGeometry(0.84, 0.05, 0.05).rotateZ(k * PI / 4).translate(2.6, 1.5, -4.88), '#5a6068'));
+      for (const z of [-0.9, 0.4]) { for (let x = -3; x <= 1; x += 1.33) { IC(0.035, 0.035, 1.0, 8, x, 0.5, z, '#c9a35b'); IC(0.17, 0.17, 0.04, 12, x, 0.02, z, '#c9a35b'); IS(0.055, x, 1.03, z, '#c9a35b'); post(x, z, 0.18); } I(3.99, 0.06, 0.04, -1.0, 0.9, z, '#8f1d2a'); }
+      human(-2.2, -0.25, PI, {}); human(-1.0, -0.3, PI, { long: true }); human(0.3, -0.2, PI, {});
+      for (let k = 0; k < 3; k++) { const z = 0.6 + k * 1.15; I(0.5, 1.7, 0.85, -5.05, 0.85, z, '#2f3a4a'); glow(0.03, 0.34, 0.46, -4.79, 1.3, z, '#8fd4ff'); I(0.08, 0.1, 0.4, -4.76, 0.98, z, '#c9ced4'); block(-5.05, z, 0.3, 0.45); } human(-4.15, 1.75, -PI / 2, {});
+      for (const z of [0.4, 3.2]) { I(1.6, 0.07, 0.85, 3.6, 0.76, z, '#8a5a3a'); I(1.5, 0.7, 0.07, 3.6, 0.38, z + 0.36, '#6b4630'); chair(3.6, z - 0.75, 0, '#23262f'); chair(3.6, z + 0.85, PI, '#1f3a6b'); I(0.5, 0.32, 0.04, 3.95, 1.06, z, '#17181b'); I(0.06, 0.14, 0.06, 3.95, 0.86, z, '#8a9199'); flat(0.24, 0.32, 3.3, 0.8, z, 'mag1', 0.1); guest(3.6, z - 0.75, 0, 0.47); guest(3.6, z + 0.85, PI, 0.47); block(3.6, z, 0.8, 0.45); }
+    },
     trattoria() {
       counter(-2.6, -3.6, 4.4, '#7c3a24'); register(-1.2, -3.6); shelves(-2.8, -4.95, 4.6, 'x', 4, bottles(['#2f5a30', '#5a1f28', '#7a5a2a']), '#6b4630', 0.22);
       for (let k = 0; k < 6; k++) IC(0.16, 0.16, 0.03, 12, -4.2 + k * 0.55, 1.06, -3.6, '#f8f6f0');
@@ -332,6 +342,7 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
   const cup = (x, y, z, col = '#f4f1ea') => { IC(0.045, 0.035, 0.09, 8, x, y + 0.045, z, col); IC(0.04, 0.04, 0.008, 8, x, y + 0.092, z, '#5a3520'); };
 
   const EXTRAS = {
+    bank() { clock(-0.4, 3.25); hang('b', -3.4, 2.9, 1.4, 0.93, 'paint2', '#c9a35b'); for (const z of [-2.6, 4.2]) hang(1, z, 2.3, 1.1, 0.73, 'paint' + (z < 0 ? 0 : 1), '#c9a35b'); staff(4.7, -3.9, -PI / 4, '#17181c'); plant(-4.9, -4.4, 1.3); plant(5, 4.6); plant(-5, 4.6); bin(-4.9, -0.4); for (const x of [-3, 0, 3]) for (const z of [-1.4, 1.8]) glow(1.1, 0.04, 1.1, x, 3.86, z, '#fff8ea'); },
     trattoria() { hang('b', 0.55, 2.85, 1.9, 1.22, 'menu_trattoria', '#7a5434'); hang('b', 4.75, 2.6, 1.0, 0.67, 'paint1', '#c9a35b'); hang('b', -4.2, 3.2, 1.0, 0.67, 'paint0', '#c9a35b'); clock(-2.4, 3.25);
       staff(-2.9, -4.3, 0, '#f4f4f0', { apron: '#17181b' }); staff(2.1, -3.9, 0.3, '#f4f4f0', { hat: '#ffffff', apron: '#f4f4f0' }); staff(0.9, -0.2, -PI / 2, '#23262b', { apron: '#7c1f1a' });
       guest(-2.58, -1.4, -PI / 2); guest(-4.22, -1.4, PI / 2); guest(4.22, 1.1, -PI / 2); guest(2.58, 3.6, PI / 2);
@@ -518,7 +529,16 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
     (['inner', 'glow', 'art', 'screen', 'shadow'].includes(name) || name.startsWith('s_') ? inside : root).add(m);
   }
   for (const list of Object.values(lists)) list.length = 0;                                   // thousands of small pieces: let them be freed
+  // the same room modelled on its own (floor at 0, door towards +z), for the shops in town
+  function template(kind) {
+    ux = 0; uz = 0; ry = 0; lift = 0; mute = true;
+    shell(kind); furnishing = true; FURNISH[kind](); EXTRAS[kind](); furnishing = false;
+    const out = [];
+    for (const [name, list] of Object.entries(lists)) if (list.length) { out.push({ geo: merge(list), mat: mats[name] }); list.length = 0; }
+    return out;
+  }
   return {
+    template,
     update(cam) { inside.visible = Math.hypot(cam.x - P.x, cam.z - P.z) < 260; },
     indoorAt: (x, z) => units.some(u => Math.abs(x - u.x) < u.hw - 0.1 && Math.abs(z - u.z) < u.hd + 0.1),
     floorAt: (x, z) => (Math.abs(x - P.x) < P.hl && Math.abs(z - P.z) < STREET + UD) || (Math.abs(x - P.x) < GAP && Math.abs(z - P.z) < P.hw) ? FLOOR : null,
