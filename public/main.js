@@ -18,6 +18,7 @@ import { createRealTraffic, TRAFFIC_MODELS } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
+import { createBreakables } from './breakables.js';
 import { buildStreets } from './streets.js';
 import { createPavements } from './pavements.js';
 import { createInteriors } from './interiors.js';
@@ -289,6 +290,7 @@ const merge = gs => mergeGeometries(gs.map(g => { g = g.index ? g.toNonIndexed()
 const dummy = new THREE.Object3D();
 const lod = createLod();
 let lodInfo = null;                      // geometry -> {cls, impostor}; filled once the foliage exists
+const breakables = createBreakables({ scene, solids: { get: k => solids.get(k) }, sKey: (a, b) => sKey(a, b), ground: (x, z) => pavements.heightAt(x, z) ?? probeGround(x, z).y });
 function instances(geo, mat, list, { cast = true, receive = false, lod: cls0 } = {}) { // list of {x,y,z,ry,sx,sy,sz,c,rx,rz}; big lists are split into 300 m cells so frustum culling works
   if (!list.length) return null; const cells = new Map(), info = lodInfo?.get(geo), cls = cls0 || info?.cls || 'static', imp = info?.impostor;
   const cell = imp ? 340 : info?.cls === 'small' ? 420 : 480; if (list.length > (info ? 60 : 300)) for (const o of list) { const k = Math.floor(o.x / cell) * 4096 + Math.floor(o.z / cell); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o); } else cells.set(0, list);
@@ -301,6 +303,7 @@ function instances(geo, mat, list, { cast = true, receive = false, lod: cls0 } =
   };
   for (const sub of cells.values()) {
     const m = build(geo, mat, sub, cast, receive); first = first || m;
+    if (!info) breakables.record(m, sub);          /* (not plants) */
     lod.add(m, imp ? 'near' : cls, cast);
     if (imp) lod.add(build(imp.geo, imp.mat, sub, false, false), 'far', false);     // cheap stand-in for the same trees at long range
   }
@@ -954,6 +957,7 @@ function netFrame(dt, c) {
   for (const k of trafTypes) k.n = 0;
   realTraffic.begin(); const nearR = 170 * settings.drawDistance; camera.getWorldDirection(camAhead);
   signals.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, now);
+  breakables.update(Math.min(dt, 0.05), camera.position);
   pedestrians.update(((now + (clockSkew ?? Date.now() - now)) / 1000) % 86400, dt, camera.position, carsForPeople(c), walker?.active ? walker : c, 110 * settings.drawDistance);
   for (const T of net.traf) {
     if (!trafficShown(T)) { T.ds = T.s; T.quiet = undefined; continue; }
@@ -1017,7 +1021,10 @@ function collideProps(c, S, dt) {
   if (c.air || !c.b || c.cy - groundAt(c.cx, c.cz) > 3.2) return; const h = hullOf(), a = hullPose(c, h), cx0 = Math.floor(c.cx / 16), cz0 = Math.floor(c.cz / 16);
   const seen = new Set();
   for (let i = cx0 - 1; i <= cx0 + 1; i++) for (let j = cz0 - 1; j <= cz0 + 1; j++) { const arr = solids.get(sKey(i, j)); if (!arr) continue;
-    for (const o of arr) { if (Math.abs(o.x - c.cx) > o.hw + o.r + 6 || Math.abs(o.z - c.cz) > o.hd + o.r + 6 || seen.has(o)) continue; seen.add(o); const ct = o.rail ? railHit(a, o.x, o.z, o.rail[0], o.rail[1], o.r) : o.hw ? satObb(a, { x: o.x, z: o.z, fx: 0, fz: 1, hl: o.hd, hw: o.hw }) : circleHull(a, o.x, o.z, o.r, Math.abs(c.u)); if (ct) { ct.width = o.hw ? 1.35 : o.rail ? 1.2 : Math.max(0.35, o.r * 1.6); resolveHit(c, S, ct, [0, 0, 0], Infinity, crashBounce(0.12), 0.55, o.rail ? 0.1 : 0.4); a.x = c.cx; a.z = c.cz; } } }
+    for (const o of [...arr]) { if (Math.abs(o.x - c.cx) > o.hw + o.r + 6 || Math.abs(o.z - c.cz) > o.hd + o.r + 6 || seen.has(o)) continue; seen.add(o); const ct = o.rail ? railHit(a, o.x, o.z, o.rail[0], o.rail[1], o.r) : o.hw ? satObb(a, { x: o.x, z: o.z, fx: 0, fz: 1, hl: o.hd, hw: o.hw }) : circleHull(a, o.x, o.z, o.r, Math.abs(c.u)); if (ct) { ct.width = o.hw ? 1.35 : o.rail ? 1.2 : Math.max(0.35, o.r * 1.6);
+      const gave = breakables.tryBreak(o, c.b.vel[0], c.b.vel[2]);          /* thin things give way: a dent and some speed lost, no dead stop */
+      if (gave) { const sp = Math.hypot(c.b.vel[0], c.b.vel[2]), keep = gave.tall ? 0.82 : 0.94; c.b.vel[0] *= keep; c.b.vel[2] *= keep; syncVel(c); crashFx(c, S, ct, Math.min(gave.tall ? 7 : 2.5, sp * 0.3)); continue; }
+      resolveHit(c, S, ct, [0, 0, 0], Infinity, crashBounce(0.12), 0.55, o.rail ? 0.1 : 0.4); a.x = c.cx; a.z = c.cz; } } }
 }
 function hitCar(c, S, x, z, yaw, ovx, ovz, mOther) {      // another car (remote player or traffic): mass-based impulse, only my side reacts
   const h = hullOf(), a = hullPose(c, h), ct = satObb(a, { x, z, fx: Math.sin(yaw), fz: Math.cos(yaw), hl: 2.2, hw: 0.95 }); if (ct) { ct.width = 1.1; resolveHit(c, S, ct, [ovx, 0, ovz], mOther, crashBounce(0.22), 0.5); }

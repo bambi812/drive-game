@@ -176,7 +176,7 @@ export function buildScenery({ scene, rnd, merge, paint, instances, foliage, sol
   for (let s = 0; s < W.ROAD.L; s += 34) {
     const p = W.roadAt(s, 11.5), h = W.terrainH(p.x, p.z), c = W.roadAt(s);
     if (!rural(p.x, p.z) || h < 3 || Math.abs(h - c.y) > 2.5 || roadDist(p.x, p.z, 11) < 10 || taken(p.x, p.z)) { prev = null; continue; }
-    poles.push({ x: p.x, y: h - 0.2, z: p.z, ry: Math.atan2(c.tx, c.tz) }); solidAdd(p.x, p.z, 0.17);
+    poles.push({ x: p.x, y: h - 0.2, z: p.z, ry: Math.atan2(c.tx, c.tz), fixed: true }); solidAdd(p.x, p.z, 0.17);
     const ends = [-0.85, 0.85].map(o => new THREE.Vector3(p.x - c.tz * o, h + 8.25, p.z + c.tx * o));
     if (prev) ends.forEach((e, k) => { for (let i = 0; i < 6; i++) for (const t of [i / 6, (i + 1) / 6]) { const v = prev[k].clone().lerp(e, t); v.y -= 2.4 * t * (1 - t); wire.push(v.x, v.y, v.z); } });
     prev = ends;

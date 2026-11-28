@@ -895,7 +895,7 @@ export function buildTown(c) {
       const side = off => [p.x - p.tz * off, p.z + p.tx * off], clear = (x, z) => !taken(x, z) && W.anyRoadDist(x, z, 12) > 7.6 && !doorAt(x, z);
       const heading = Math.atan2(p.tx, p.tz);
       if (along >= tree) { tree = along + 21; for (const s of [-1, 1]) { const [x, z] = side(s * 8.8); if (clear(x, z)) { (d.kind === 'resort' || d.kind === 'casino' || d.kind === 'desert' || d.kind === 'villas' ? I.palm : d.kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.15, z, ry: R(0, 6), sx: R(0.4, 0.55) }); c.solidAdd(x, z, 0.35); } } }
-      if (along >= pole) { pole = along + 30; const [x, z] = side(9.6); if (clear(x, z)) { H = W.terrainH(x, z); prop(I.pole, x, z, heading, 0.18); if (last && Math.hypot(last[0] - x, last[1] - z) < 40) wires.push([last, [x, z, H]]); last = [x, z, H]; } else last = null; }
+      if (along >= pole) { pole = along + 30; const [x, z] = side(9.6); if (clear(x, z)) { H = W.terrainH(x, z); prop(I.pole, x, z, heading, 0.18); I.pole[I.pole.length - 1].fixed = true; if (last && Math.hypot(last[0] - x, last[1] - z) < 40) wires.push([last, [x, z, H]]); last = [x, z, H]; } else last = null; }
       if (along >= extra) { extra = along + R(35, 70); const s = rnd() < 0.5 ? -1 : 1, [x, z] = side(s * 8.2); if (clear(x, z)) { H = W.terrainH(x, z); const face = heading - s * PI / 2; const kindI = step++ % 5;
         if (kindI === 0 || kindI === 1) prop(I.bench, x, z, face, 0.8); else if (kindI === 2) prop(I.post, x, z, face, 0.3); else if (kindI === 3) prop(I.vendR, x, z, face, 0.55); else prop(I.planter, x, z, heading, 0.5); } }
     }
