@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { makeShopArt } from './shopart.js';
+import { personParts, posedPerson, HIP } from './people.js';
 
 const PI = Math.PI, UW = 11.4, UD = 11, STREET = 7, GAP = 5;          // GAP = half width of the cross passage in the middle
 const SHOPS = [   // [kind, name, second line, sign colour, text colour]  - first ten on the north side, then the south side
@@ -303,28 +304,22 @@ export function buildPromenade({ scene, merge, paint, canvasTex, instances, tree
 
   // ---------------------------------------------------------------- people: shop staff and customers (they stand or sit, they don't move)
   const SKIN = ['#e8b894', '#c98f68', '#8d5a3c', '#f2c9a8', '#a8714a'], HAIR = ['#2a1c14', '#5a3a22', '#17181b', '#c8a060', '#a8a29a', '#7a3a22', '#3a2418'];
+  // light from above and a little from the front, smooth over round shapes (the box shading would band a face)
+  const soften = g => { const n = g.attributes.normal, c = g.attributes.color; for (let i = 0; i < n.count; i++) { const k = 0.8 + 0.2 * n.getY(i) + 0.07 * Math.abs(n.getZ(i)) - 0.05 * Math.abs(n.getX(i)); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } return g; };
   const human = (x, z, face, o = {}) => {
-    const { shirt = pick(BRIGHT), pants = pick(['#23304a', '#2f3338', '#5a4a3a', '#4a5568']), apron, seat, k = 1 } = o, skin = pick(SKIN), hair = pick(HAIR), parts = [];
-    const add = (g, col) => parts.push(paint(g, col)), cyl = (r1, r2, h, px, py, pz, col, tiltX = 0, tiltZ = 0) => add(new THREE.CylinderGeometry(r1, r2, h, 8).rotateX(tiltX).rotateZ(tiltZ).translate(px, py, pz), col), box = (w, h, d, px, py, pz, col) => add(new THREE.BoxGeometry(w, h, d).translate(px, py, pz), col);
-    const hip = seat === undefined ? 0.9 : seat + 0.07;
-    for (const e of [-1, 1]) {
-      if (seat === undefined) { cyl(0.085, 0.062, 0.86, e * 0.095, 0.47, 0, pants); box(0.13, 0.08, 0.25, e * 0.095, 0.04, 0.04, '#23211f'); }
-      else { cyl(0.083, 0.083, 0.42, e * 0.095, hip, 0.2, pants, PI / 2); cyl(0.068, 0.058, hip - 0.06, e * 0.095, (hip - 0.06) / 2 + 0.07, 0.39, pants); box(0.13, 0.08, 0.24, e * 0.095, 0.045, 0.43, '#23211f'); }
-      cyl(0.062, 0.054, 0.32, e * 0.235, hip + 0.38, 0.005, shirt, 0, e * 0.1);
-      if (seat === undefined && !o.reach) { cyl(0.048, 0.037, 0.32, e * 0.255, hip + 0.08, 0.01, skin); add(new THREE.SphereGeometry(0.045, 7, 5).translate(e * 0.257, hip - 0.11, 0.012), skin); }
-      else { cyl(0.046, 0.037, 0.3, e * 0.22, hip + 0.24, 0.14, skin, -PI / 2.2); add(new THREE.SphereGeometry(0.043, 7, 5).translate(e * 0.22, hip + 0.22, 0.31), skin); }
-    }
-    add(new THREE.CylinderGeometry(0.2, 0.16, 0.56, 10).scale(1, 1, 0.66).translate(0, hip + 0.28, 0), shirt); cyl(0.165, 0.16, 0.1, 0, hip - 0.01, 0, pants);
-    add(new THREE.SphereGeometry(0.2, 10, 5, 0, PI * 2, 0, PI / 2).scale(1.12, 0.45, 0.7).translate(0, hip + 0.55, 0), shirt);
-    if (apron) { box(0.3, 0.62, 0.025, 0, hip + 0.08, 0.14, apron); box(0.03, 0.2, 0.02, -0.09, hip + 0.45, 0.13, apron); box(0.03, 0.2, 0.02, 0.09, hip + 0.45, 0.13, apron); }
-    cyl(0.048, 0.055, 0.09, 0, hip + 0.64, 0, skin);
-    add(new THREE.SphereGeometry(0.118, 12, 10).scale(0.94, 1.14, 0.98).translate(0, hip + 0.79, 0), skin);
-    add(new THREE.SphereGeometry(0.128, 12, 7, 0, PI * 2, 0, PI * 0.55).scale(0.98, 1.1, 1.04).rotateX(-0.34).translate(0, hip + 0.805, -0.008), hair);
-    if (o.long ?? rnd() < 0.4) box(0.21, 0.24, 0.07, 0, hip + 0.7, -0.09, hair);
-    for (const e of [-1, 1]) { add(new THREE.SphereGeometry(0.014, 6, 4).translate(e * 0.042, hip + 0.8, 0.108), '#17181b'); box(0.04, 0.008, 0.01, e * 0.042, hip + 0.835, 0.11, hair); add(new THREE.SphereGeometry(0.022, 6, 4).translate(e * 0.112, hip + 0.78, 0), skin); }
-    box(0.022, 0.045, 0.03, 0, hip + 0.76, 0.115, skin); box(0.05, 0.012, 0.01, 0, hip + 0.718, 0.106, '#8a3f3a');
-    if (o.hat) { cyl(0.11, 0.12, 0.13, 0, hip + 0.96, -0.01, o.hat); add(new THREE.SphereGeometry(0.125, 10, 6).scale(1, 0.55, 1).translate(0, hip + 1.03, -0.01), o.hat); }
-    for (const g of parts) IG(g.scale(k, k, k).rotateY(face).translate(x, 0, z));
+    const { shirt = pick(BRIGHT), pants = pick(['#23304a', '#2f3338', '#5a4a3a', '#4a5568']), apron, seat, hat, k = 1 } = o, woman = o.long ?? rnd() < 0.45, sitting = seat !== undefined;
+    const style = woman ? pick(['long', 'long', 'bun', 'tail']) : rnd() < 0.1 ? 'bald' : 'short';
+    const parts = personParts(paint, { skin: pick(SKIN), hair: pick(HAIR), shirt, pants, apron, hat, style, sleeves: rnd() < 0.5 ? 'short' : 'long', skirt: woman && !sitting && !o.reach && rnd() < 0.3, shoe: pick(['#2a2724', '#5a3a2a', '#e8e6e0', '#33405a']) });
+    // nobody stands quite the same way
+    const turn = R(-0.35, 0.35), phone = !sitting && !o.reach && rnd() < 0.25;
+    const pose = sitting ? { hipY: seat + 0.08, thigh: [1.5, 1.46], knee: [1.5, 1.4], arm: [R(0.3, 0.5), R(0.3, 0.5)], elbow: [R(1.0, 1.3), R(1.0, 1.3)], headTurn: turn, spread: 0.07 }
+      : o.reach ? { arm: [0.34, 0.3], elbow: [1.1, 1.2], headTurn: turn * 0.5, thigh: [0.02, -0.03] }
+        : phone ? { arm: [0.35, 0.04], elbow: [1.5, 0.12], headTurn: turn * 0.3, thigh: [0.05, -0.06] }
+          : { arm: [R(-0.08, 0.1), R(-0.08, 0.1)], elbow: [R(0.08, 0.3), R(0.08, 0.3)], headTurn: turn, thigh: [R(0, 0.09), R(-0.08, 0)], knee: [R(0.02, 0.12), 0.02] };
+    const list = posedPerson(parts, { hipY: HIP, ...pose });
+    if (phone) list.push(paint(new THREE.BoxGeometry(0.07, 0.13, 0.014).rotateX(-0.6).translate(-0.18, 1.3, 0.38), '#17181b'));
+    const wide = k * (woman ? 0.94 : R(1, 1.08)), tall = k * (woman ? R(0.94, 0.99) : R(0.98, 1.04));
+    for (const g of list) put('inner', soften(g.scale(wide, sitting ? k : tall, wide).rotateY(face).translate(x, 0, z)));
     post(x, z, 0.26 * k);                                              // you walk round people, sitting or standing
   };
   const staff = (x, z, face, shirt, o = {}) => human(x, z, face, { shirt, pants: '#23262b', reach: true, ...o });

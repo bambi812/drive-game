@@ -1,43 +1,26 @@
 // walker.js - getting out of the car: one character model (the same for everyone), its walk animation, and the walking
 // controller with collision against walls and furniture and a camera that follows from behind.
 import * as THREE from 'three';
+import { personParts, HIP, THIGH, UPPER, LEG_X, ARM_X, ARM_Y } from './people.js';
 
 const R = 0.3;                                                       // body radius
 const WALK = 2.4, RUN = 5.6;
 
-// ---- the character: built from simple shapes, shared geometry, legs and arms swing from the hips and shoulders
+// ---- the character: the jointed body from people.js, shared geometry; legs bend at hip and knee, arms at shoulder and elbow
 let GEO = null;
 function geometry(paint, merge) {
-  const cyl = (r1, r2, h, x, y, z, col, n = 10) => paint(new THREE.CylinderGeometry(r1, r2, h, n).translate(x, y, z), col);
-  const ball = (r, x, y, z, col, sx = 1, sy = 1, sz = 1) => paint(new THREE.SphereGeometry(r, 12, 9).scale(sx, sy, sz).translate(x, y, z), col);
-  const box = (w, h, d, x, y, z, col) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col);
-  const SKIN = '#e0ac86', JACKET = '#2f6fd0', PANTS = '#262d3a', HAIR = '#3b281c', SHOE = '#f1f1ee', DARK = '#1c1a1a';
-  return {
-    body: merge([
-      paint(new THREE.CylinderGeometry(0.215, 0.17, 0.54, 12).scale(1, 1, 0.64).translate(0, 1.23, 0), JACKET),          // chest
-      ball(0.215, 0, 1.485, 0, JACKET, 1.06, 0.34, 0.66),                                                              // shoulders
-      paint(new THREE.CylinderGeometry(0.17, 0.16, 0.16, 12).scale(1, 1, 0.68).translate(0, 0.9, 0), PANTS),            // hips
-      box(0.34, 0.045, 0.235, 0, 0.975, 0, DARK), box(0.016, 0.46, 0.012, 0, 1.25, 0.134, '#d9e2ee'),                 // belt, zip
-      cyl(0.055, 0.062, 0.1, 0, 1.57, 0, SKIN),
-      ball(0.128, 0, 1.7, 0, SKIN, 0.95, 1.08, 0.98),
-      paint(new THREE.SphereGeometry(0.14, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.52).rotateX(-0.32).translate(0, 1.71, -0.008), HAIR),
-      ball(0.1, 0, 1.69, -0.055, HAIR, 1.2, 1.1, 0.9),
-      ball(0.014, -0.043, 1.71, 0.116, DARK), ball(0.014, 0.043, 1.71, 0.116, DARK), ball(0.018, 0, 1.675, 0.126, SKIN),
-      box(0.05, 0.012, 0.01, 0, 1.633, 0.116, '#a8584e'),
-      ball(0.03, -0.124, 1.69, 0, SKIN, 0.6, 1, 1), ball(0.03, 0.124, 1.69, 0, SKIN, 0.6, 1, 1),
-    ]),
-    leg: merge([cyl(0.095, 0.075, 0.46, 0, -0.2, 0, PANTS), cyl(0.074, 0.058, 0.42, 0, -0.62, 0, PANTS),
-      box(0.13, 0.085, 0.27, 0, -0.855, 0.05, SHOE), box(0.134, 0.025, 0.278, 0, -0.9, 0.05, '#6b6f76')]),
-    arm: merge([ball(0.063, 0, -0.01, 0, JACKET), cyl(0.065, 0.052, 0.31, 0, -0.16, 0, JACKET), cyl(0.05, 0.042, 0.27, 0, -0.43, 0, JACKET), ball(0.047, 0, -0.61, 0, SKIN, 0.8, 1.15, 1)]),
-  };
+  const parts = personParts(paint, { skin: '#e0ac86', hair: '#3b281c', shirt: '#2f6fd0', pants: '#262d3a', shoe: '#f1f1ee', jacket: true });
+  return { body: merge([...parts.body, ...parts.head]), upperArm: merge(parts.upperArm), foreArm: merge(parts.foreArm), thigh: merge(parts.thigh), shin: merge(parts.shin) };
 }
 export function makeCharacter({ paint, merge, tag }) {
   GEO ||= geometry(paint, merge);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
   const root = new THREE.Group(), rig = new THREE.Group(); root.add(rig);
-  const mesh = (geo, parent, x = 0, y = 0) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.position.set(x, y, 0); parent.add(m); return m; };
-  mesh(GEO.body, rig);
-  const legs = [mesh(GEO.leg, rig, -0.095, 0.915), mesh(GEO.leg, rig, 0.095, 0.915)], arms = [mesh(GEO.arm, rig, -0.238, 1.455), mesh(GEO.arm, rig, 0.238, 1.455)];
+  const mesh = (geo, parent) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; parent.add(m); return m; };
+  const joint = (parent, x, y) => { const j = new THREE.Group(); j.position.set(x, y, 0); parent.add(j); return j; };
+  const limb = (x, y, upper, lower, len) => { const top = joint(rig, x, y), mid = joint(top, 0, -len); mesh(upper, top); mesh(lower, mid); return { top, mid }; };
+  mesh(GEO.body, rig).position.y = HIP;
+  const legs = [-1, 1].map(s => limb(s * LEG_X, HIP, GEO.thigh, GEO.shin, THIGH)), arms = [-1, 1].map(s => limb(s * ARM_X, HIP + ARM_Y, GEO.upperArm, GEO.foreArm, UPPER));
   if (tag) { tag.position.set(0, 2.08, 0); tag.scale.set(1.7, 0.43, 1); root.add(tag); }          // the driver's name above the head
   let phase = 0, swing = 0;
   return {
@@ -45,10 +28,14 @@ export function makeCharacter({ paint, merge, tag }) {
     animate(speed, dt) {
       const want = speed < 0.15 ? 0 : Math.min(0.8, 0.22 + speed * 0.11);
       swing += (want - swing) * (1 - Math.exp(-10 * dt)); phase += dt * (speed < 0.15 ? 0 : 3.2 + speed * 1.35);
-      const s = Math.sin(phase) * swing;
-      legs[0].rotation.x = s; legs[1].rotation.x = -s; arms[0].rotation.x = -s * 0.8; arms[1].rotation.x = s * 0.8;
-      arms[0].rotation.z = -0.06; arms[1].rotation.z = 0.06;
-      rig.position.y = Math.abs(Math.cos(phase)) * swing * 0.05; rig.rotation.x = Math.max(0, speed - WALK) * 0.035;
+      const s = Math.sin(phase) * swing, c = Math.cos(phase), run = Math.min(1, Math.max(0, speed - WALK) / (RUN - WALK));
+      [0, 1].forEach(i => {
+        const e = i ? -1 : 1;
+        legs[i].top.rotation.x = e * s; legs[i].mid.rotation.x = 0.03 + Math.max(0, -e * c) * swing * (1.3 + run * 0.8);     // the knee folds as the leg comes forward
+        arms[i].top.rotation.x = -e * s * 0.8; arms[i].mid.rotation.x = -(0.14 + swing * 0.35 + run * 0.9 + Math.max(0, e * s) * 0.4);
+        arms[i].top.rotation.z = i ? 0.08 : -0.08;
+      });
+      rig.position.y = Math.abs(c) * swing * 0.05 - 0.01 * swing; rig.rotation.x = run * 0.12;
     },
   };
 }
