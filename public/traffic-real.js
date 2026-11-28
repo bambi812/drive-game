@@ -112,6 +112,18 @@ export function createRealTraffic({ scene, loader, envTex }) {
       for (const x2 of B.meshes) { x2.im.setMatrixAt(B.n, _m); x2.spin.array[B.n] = spinAngle; if (x2.paint) x2.im.setColorAt(B.n, _c); }
       B.n++; return true;
     },
+    // a car of its own (not instanced), for one that has been crashed into; null if the model is not loaded
+    make(k, colorHex) {
+      const M = models[k]; if (!M || M.state !== 2) return null;
+      const car = new THREE.Group(), inner = new THREE.Group(); inner.rotation.y = M.def.yaw; car.add(inner);
+      for (const x of M.built.meshes) {
+        const src = x.im.geometry, g = new THREE.BufferGeometry();
+        for (const name of ['position', 'normal', 'color', 'uv']) if (src.attributes[name]) g.setAttribute(name, src.attributes[name].clone());
+        const mat = x.im.material.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'wreck'; if (x.paint) mat.color.setHex(colorHex);
+        const mesh = new THREE.Mesh(g, mat); mesh.castShadow = x.im.castShadow; inner.add(mesh);
+      }
+      return car;
+    },
     end() {
       for (const M of models) { const B = M.built; if (!B) continue;
         for (const x of B.meshes) { x.im.count = B.n; x.im.visible = B.n > 0; if (B.n) { x.im.instanceMatrix.needsUpdate = true; x.spin.needsUpdate = true; if (x.im.instanceColor) x.im.instanceColor.needsUpdate = true; } } }

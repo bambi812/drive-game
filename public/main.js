@@ -19,6 +19,7 @@ import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
 import { createBreakables } from './breakables.js';
+import { createWrecks } from './wrecks.js';
 import { buildStreets } from './streets.js';
 import { createPavements } from './pavements.js';
 import { createInteriors } from './interiors.js';
@@ -327,7 +328,7 @@ const hasNeighbors = (x, z) => false;
 
 // ---- solid props (lamps, signs, palms, buildings, villas): spatial hash of circles / boxes so the car can crash into them
 const solids = new Map(), sKey = (cx, cz) => cx * 4096 + cz;
-const solidPut = (cx, cz, o) => { const k = sKey(cx, cz); let a = solids.get(k); if (!a) solids.set(k, a = []); a.push(o); };
+const solidPut = (cx, cz, o) => { const k = sKey(cx, cz); let a = solids.get(k); if (!a) solids.set(k, a = []); a.push(o); return [a, o]; };
 const solidAdd = (x, z, r) => solidPut(Math.floor(x / 16), Math.floor(z / 16), { x, z, r, hw: 0, hd: 0 });
 const railAdd = (x, z, tx, tz) => solidPut(Math.floor(x / 16), Math.floor(z / 16), { x, z, r: 0.22, hw: 0, hd: 0, rail: [tx, tz] });
 const solidBox = (cx, cz, hw, hd) => { const o = { x: cx, z: cz, r: 0, hw, hd }; for (let a = Math.floor((cx - hw) / 16); a <= Math.floor((cx + hw) / 16); a++) for (let b = Math.floor((cz - hd) / 16); b <= Math.floor((cz + hd) / 16); b++) solidPut(a, b, o); };
@@ -352,6 +353,15 @@ const localTraffic = createLocalTraffic();     /* before the people and the stre
 const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS, localTraffic.busStops),
   ground: (x, z) => pavements.heightAt(x, z) ?? probeGround(x, z).y,
   wall: (x, z, y) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; } });
+// other cars that have been crashed into
+const wrecks = createWrecks({ scene, make: (model, color) => realTraffic.make(model, color),
+  ground: (x, z) => probeGround(x, z).y,
+  wall: (x, z) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.car ? false : s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; } });
+// meeting another car: my side is the usual collision; a hard enough knock crumples and shoves theirs too
+function meetCar(c, key, car) {
+  const ct = hitCar(c, player.spec, car.x, car.z, car.yaw, car.vx, car.vz, car.mass);
+  if (ct && ct.speed > 3) wrecks.strike(key, { ...car, color: TCOL[car.color % 8] }, ct);
+}
 // the cars people can be hit by: mine (driven, or parked while I walk) and the other players'
 function carsForPeople(c) {
   const h = hullOf(), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), driving = mode === 'drive' && !garage.open, cars = [];
@@ -964,23 +974,27 @@ function netFrame(dt, c) {
     const age = Math.min(0.3, (now - T.t) / 1000), tgt = T.s + T.dir * T.v * age; T.ds += wrapS(tgt - T.ds) * (1 - Math.exp(-14 * dt)); T.ds = (T.ds + W.ROAD_LEN) % W.ROAD_LEN;
     const p = W.roadAt(T.ds, T.dir * 3.1), yawT = Math.atan2(p.tx, p.tz) + (T.dir < 0 ? Math.PI : 0); T.spin = ((T.spin || 0) + T.v * dt / 0.33) % (Math.PI * 2);
     if (T.quiet === undefined || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 220) { const dens = densityAt(p.x, p.z, 'highway'); T.quiet = ((T.i * 17) % 48) / 48 > Math.max(0.2, Math.min(1, dens / 8)); }
-    if (T.quiet) continue;
+    if (T.quiet || wrecks.has('t' + T.i)) continue;
     const slope = (W.roadAt(T.ds + T.dir * 2, T.dir * 3.1).y - W.roadAt(T.ds - T.dir * 2, T.dir * 3.1).y) / 4;
     drawTrafficCar(T.i | 0, p.x, p.y, p.z, yawT, T.color, T.type | 0, T.spin, nearR, -Math.atan(slope));
-    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) { const sg = T.dir; hitCar(c, player.spec, p.x, p.z, Math.atan2(p.tx, p.tz) + (sg < 0 ? Math.PI : 0), p.tx * T.v * sg, p.tz * T.v * sg, 1400); }
+    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) { const sg = T.dir; meetCar(c, 't' + T.i, { x: p.x, y: p.y, z: p.z, yaw: yawT, vx: p.tx * T.v * sg, vz: p.tz * T.v * sg, mass: 1400, color: T.color, model: realTraffic.modelFor(T.i | 0) }); }
   }
   // cars on all the other roads
+  wrecks.update(Math.min(dt, 0.05), camera.position);
+  const inRoad = [walker?.active ? walker : c, ...wrecks.all()];
+  if (mode === 'drive' && !garage.open) for (const w of wrecks.all()) if (Math.abs(w.x - c.x) < 6 && Math.abs(w.z - c.z) < 6 && Math.abs(w.y - c.y) < 2) { const ct = hitCar(c, player.spec, w.x, w.z, w.yaw, w.vx, w.vz, w.mass); if (ct && ct.speed > 1.5) wrecks.strike(w.key, w, ct); }
   if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 86400, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
+    if (wrecks.has(car)) return;
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);
     drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR, -Math.atan(p.slope), car.lead ? realTraffic.shortFor(car.id) : undefined);
-    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 1400);
-  }, (bus, p, v) => {
+    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) meetCar(c, car, { x: p.x, y: p.y, z: p.z, yaw: yawT, vx: p.fx * v, vz: p.fz * v, mass: 1400, color: car.color, model: car.lead ? realTraffic.shortFor(car.id) : realTraffic.modelFor(car.id) });
+  }, (bus, p, v) => { if (wrecks.has(bus)) return;
     const yawT = Math.atan2(p.fx, p.fz); bus.spin = ((bus.spin || 0) + v * dt / 0.5) % (Math.PI * 2);
     drawTrafficCar(bus.id, p.x, p.y, p.z, yawT, bus.color, 3, bus.spin, nearR, -Math.atan(p.slope), BUS_MODELS[bus.model]);
-    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 8 && Math.abs(p.z - c.z) < 8 && Math.abs(p.y - c.y) < 2.5) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 9000);
-  });
+    if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 8 && Math.abs(p.z - c.z) < 8 && Math.abs(p.y - c.y) < 2.5) meetCar(c, bus, { x: p.x, y: p.y, z: p.z, yaw: yawT, vx: p.fx * v, vz: p.fz * v, mass: 9000, color: bus.color, model: BUS_MODELS[bus.model] });
+  }, inRoad);
   // parked cars last, so the moving traffic gets the models and the instances first
-  { let near = 0; streetLife.update(camera.position, 260 * settings.drawDistance, p => { const close = near < 24 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 42 * settings.drawDistance; if (close) near++; drawTrafficCar(p.model, p.x, p.y, p.z, p.yaw, p.color, p.model % 4, 0, close ? 1e9 : 0, 0, p.model); }); }
+  { let near = 0; streetLife.update(camera.position, 260 * settings.drawDistance, p => { if (wrecks.has(p)) return; const close = near < 24 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 42 * settings.drawDistance; if (close) near++; drawTrafficCar(p.model, p.x, p.y, p.z, p.yaw, p.color, p.model % 4, 0, close ? 1e9 : 0, 0, p.model); }); }
   realTraffic.end();
   for (const k of trafTypes) { k.body.count = k.lights.count = k.n; k.body.instanceMatrix.needsUpdate = k.lights.instanceMatrix.needsUpdate = true; if (k.body.instanceColor) k.body.instanceColor.needsUpdate = true; }
 }
@@ -1024,10 +1038,14 @@ function collideProps(c, S, dt) {
     for (const o of [...arr]) { if (Math.abs(o.x - c.cx) > o.hw + o.r + 6 || Math.abs(o.z - c.cz) > o.hd + o.r + 6 || seen.has(o)) continue; seen.add(o); const ct = o.rail ? railHit(a, o.x, o.z, o.rail[0], o.rail[1], o.r) : o.hw ? satObb(a, { x: o.x, z: o.z, fx: 0, fz: 1, hl: o.hd, hw: o.hw }) : circleHull(a, o.x, o.z, o.r, Math.abs(c.u)); if (ct) { ct.width = o.hw ? 1.35 : o.rail ? 1.2 : Math.max(0.35, o.r * 1.6);
       const gave = breakables.tryBreak(o, c.b.vel[0], c.b.vel[2]);          /* thin things give way: a dent and some speed lost, no dead stop */
       if (gave) { const sp = Math.hypot(c.b.vel[0], c.b.vel[2]), keep = gave.tall ? 0.82 : 0.94; c.b.vel[0] *= keep; c.b.vel[2] *= keep; syncVel(c); crashFx(c, S, ct, Math.min(gave.tall ? 7 : 2.5, sp * 0.3)); continue; }
+      if (o.car) { const car = o.car, vn = resolveHit(c, S, ct, [0, 0, 0], 1400, crashBounce(0.2), 0.55);
+        if (vn > 3 && wrecks.strike(car, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, model: car.model, vx: 0, vz: 0, mass: 1400, color: TCOL[car.color % 8], restore: () => car.solids.forEach(([list, s]) => list.push(s)) }, { ...ct, speed: vn })) car.solids.forEach(([list, s]) => { const k = list.indexOf(s); if (k >= 0) list.splice(k, 1); });
+        continue; }
       resolveHit(c, S, ct, [0, 0, 0], Infinity, crashBounce(0.12), 0.55, o.rail ? 0.1 : 0.4); a.x = c.cx; a.z = c.cz; } } }
 }
 function hitCar(c, S, x, z, yaw, ovx, ovz, mOther) {      // another car (remote player or traffic): mass-based impulse, only my side reacts
-  const h = hullOf(), a = hullPose(c, h), ct = satObb(a, { x, z, fx: Math.sin(yaw), fz: Math.cos(yaw), hl: 2.2, hw: 0.95 }); if (ct) { ct.width = 1.1; resolveHit(c, S, ct, [ovx, 0, ovz], mOther, crashBounce(0.22), 0.5); }
+  const h = hullOf(), a = hullPose(c, h), ct = satObb(a, { x, z, fx: Math.sin(yaw), fz: Math.cos(yaw), hl: 2.2, hw: 0.95 }); if (ct) { ct.width = 1.1; ct.speed = resolveHit(c, S, ct, [ovx, 0, ovz], mOther, crashBounce(0.22), 0.5); }
+  return ct;
 }
 damageSys = createDamage({ scene, fx: FX, groundAt });
 UI.login(startLogin);

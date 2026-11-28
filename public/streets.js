@@ -19,8 +19,8 @@ export function buildStreets({ scene, merge, paint, instances, canvasTex, stdV, 
   const total = SMALL.reduce((s, m) => s + m.w, 0), model = () => { let k = rnd() * total; for (const m of SMALL) if ((k -= m.w) <= 0) return m.i; return SMALL[0].i; };
   const park = (x, y, z, yaw) => {
     const k = Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let l = parked.get(k); if (!l) parked.set(k, l = []);
-    l.push({ x, y, z, yaw, model: model(), color: (rnd() * 8) | 0 });
-    const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const s of [-1.1, 1.1]) solidAdd(x + fx * s, z + fz * s, 0.85);
+    const car = { x, y, z, yaw, model: model(), color: (rnd() * 8) | 0, solids: [] }; l.push(car);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const s of [-1.1, 1.1]) { const [list, solid] = solidAdd(x + fx * s, z + fz * s, 0.85); solid.car = car; car.solids.push([list, solid]); }
   };
   const quad = (key, x, z, v, col) => {
     const k = key + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { pos: [], col: [], idx: [] });

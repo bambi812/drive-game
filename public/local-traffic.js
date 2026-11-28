@@ -148,7 +148,8 @@ export function createLocalTraffic() {
       let near = PULL; for (const s of lane.bus.stops) near = Math.min(near, Math.abs(s.q - at.q));
       const k = 1 - near / PULL, side = ASIDE * k * k * (3 - 2 * k); p.x += -p.fz * side; p.z += p.fx * side; p.v = at.v; return p;
     },
-    update(t, dt, cam, me, range, amount, draw, drawBus) {
+    // blocks = [{x, z}] things standing in the road (me, wrecks): drivers stop behind them
+    update(t, dt, cam, me, range, amount, draw, drawBus, blocks = [me]) {
       if (amount <= 0) return;
       const buses = [];
       for (const lane of lanes) {
@@ -162,10 +163,10 @@ export function createLocalTraffic() {
           if (c.show === null || d2 > 130 * 130) c.show = want;                           // never pop in or out right in front of the player
           if (!c.show) continue;
           // wait behind the player instead of driving through; afterwards make the time up gently
-          const px = me.x - o.x, pz = me.z - o.z, ahead = px * o.fx + pz * o.fz, side = Math.abs(px * -o.fz + pz * o.fx);
+          const blocked = blocks.some(b => { const px = b.x - o.x, pz = b.z - o.z, ahead = px * o.fx + pz * o.fz; return ahead > 0 && ahead < 11 && Math.abs(px * -o.fz + pz * o.fx) < 2.2; });
           const first = c.lead || c;                                            // the whole queue waits with whoever is blocked
           const behindBus = buses.some(b => { const bx = b.x - o.x, bz = b.z - o.z, a = bx * o.fx + bz * o.fz; return a > 0 && a < 12 && Math.abs(bx * -o.fz + bz * o.fx) < 2.2 && b.fx * o.fx + b.fz * o.fz > 0.5; });
-          if (behindBus || (ahead > 0 && ahead < 11 && side < 2.2)) { first.lag += dt; first.held = t; v = 0; }
+          if (behindBus || blocked) { first.lag += dt; first.held = t; v = 0; }
           else if (!c.lead && c.lag > 0 && t - c.held > 0.25) c.lag = Math.max(0, c.lag - dt * 0.25);
           draw(c, o, v);
         }
