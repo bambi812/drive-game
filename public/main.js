@@ -18,6 +18,7 @@ import { createRealTraffic } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
+import { buildStreets } from './streets.js';
 import { SIGNALS } from './signals.js';
 import { createPedestrianView } from './pedestrians-view.js';
 import { EngineSound } from './engine-sound.js';
@@ -238,7 +239,7 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   const plain = asphaltTextures(true), asphalt = new THREE.MeshStandardMaterial({ map: plain.map, roughnessMap: plain.rough, roughness: 1, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   buildJunctions({ scene, roads, asphalt, paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
 // pavements with a kerb along every road inside a district, and zebra crossings where one stops at a side street
-const WALKS = [];
+const WALKS = [], KERBS = [];
 { const walkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8f9092'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 150 + Math.random() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speckle(g, w, h, 700, .12); });
   const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95, side: THREE.DoubleSide }), zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   const cells = new Map(), cell = (mat, x, z) => { const k = mat + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { mat, pos: [], uv: [], idx: [] }); return c; };
@@ -247,13 +248,13 @@ const WALKS = [];
   const SHOPPY = ['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown'];
   // how far from the road centre the pavement reaches at a point (0 = none): in the shop streets it runs up to the shop fronts
   const reach = (p, half) => { const d = W.districtAt(p.x, p.z, 1.02); return !d || d.kind === 'airfield' || p.y - terrainH(p.x, p.z) > 1 ? 0 : SHOPPY.includes(d.kind) ? 11.2 : half + 3.1; };
-  for (const [pts, half] of [[main, W.ROAD_HALF], ...W.SIDE_ROADS.filter((_, i) => W.SIDE_ROADS.kinds[i] !== 'ring' && W.SIDE_ROADS.kinds[i] !== 'track').map(p => [p, W.SIDE_HALF])]) {
+  for (const [pts, half, parking] of [[main, W.ROAD_HALF, false], ...W.SIDE_ROADS.map((p, i) => [p, W.SIDE_HALF, W.SIDE_ROADS.kinds[i]]).filter(r => r[2] !== 'ring' && r[2] !== 'track').map(([p, h, k]) => [p, h, k !== 'highway' && k !== 'pass'])]) {
     const at = (p, lat, up) => [p.x - p.tz * lat, p.y + (p.cross || 0) * lat + up, p.z + p.tx * lat], inner = half + 0.3;
     const dense = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 2.6)); for (let k = 0; k < n; k++) { const f = k / n; dense.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f, cross: (a.cross || 0) + ((b.cross || 0) - (a.cross || 0)) * f }); } }
     for (const p of dense) p.w = reach(p, half);
     let lastZebra = -99;
     for (const side of [-1, 1]) {
-      let prev = null, walk = null;
+      let prev = null, walk = null, kerb = null;
       dense.forEach((p, i) => {
         const outer = p.w, free = outer > 0 && [inner, (inner + outer) / 2, outer].every(l => { const [x, , z] = at(p, side * l, 0); return W.anyRoadDist(x, z, 12) > 6.15; });
         if (free && prev) { const c = cell('walk', p.x, p.z), po = prev.w; quad(c, [at(prev, side * inner, 0.11), at(prev, side * po, 0.11), at(p, side * inner, 0.11), at(p, side * outer, 0.11)]);
@@ -261,7 +262,8 @@ const WALKS = [];
         // the pavement stops here: paint a crossing a few metres back
         if (side > 0 && !free && prev && p.w && i > 5 && i - lastZebra > 11) { const q = dense[i - 3]; lastZebra = i; if (q.w && W.anyRoadDist(q.x - q.tz * inner, q.z + q.tx * inner, 10) > 6.15 && !SIGNALS.some(s => Math.hypot(s.x - q.x, s.z - q.z) < 22)) { const c = cell('zebra', q.x, q.z), r = dense[i - 2];
             for (let l = -half + 0.6; l < half - 0.5; l += 1.2) quad(c, [at(q, l, 0.07), at(q, l + 0.55, 0.07), at(r, l, 0.07), at(r, l + 0.55, 0.07)]); } }
-        if (free) { if (!walk) WALKS.push(walk = []); const [x, y, z] = at(p, side * (inner + 0.9), 0.11); walk.push({ x, y, z }); } else walk = null;
+        if (free) { if (!walk) WALKS.push(walk = []); const [x, y, z] = at(p, side * (inner + (p.w > 10 ? 1.9 : 1.1)), 0.11); walk.push({ x, y, z }); } else walk = null;
+        if (free) { if (!kerb) KERBS.push(kerb = { pts: [], side, half, park: parking }); kerb.pts.push(p); } else kerb = null;
         prev = free ? p : null;
       });
     }
@@ -337,6 +339,7 @@ const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxF
 townTaken = town.taken; addPlaces(town.civic);
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
 const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: createPedestrians(WALKS) });
+const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
 const cityLots = town.lots;
 {
@@ -945,12 +948,14 @@ function netFrame(dt, c) {
     drawTrafficCar(car.id, p.x, p.y, p.z, yawT, car.color, car.id % 4, car.spin, nearR, -Math.atan(p.slope));
     if (mode === 'drive' && !garage.open && Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6 && Math.abs(p.y - c.y) < 2) hitCar(c, player.spec, p.x, p.z, yawT, p.fx * v, p.fz * v, 1400);
   });
+  // parked cars last, so the moving traffic gets the models and the instances first
+  { let near = 0; streetLife.update(camera.position, 260 * settings.drawDistance, p => { const close = near < 26 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 75 * settings.drawDistance; if (close) near++; drawTrafficCar(p.model, p.x, p.y, p.z, p.yaw, p.color, p.model % 4, 0, close ? 1e9 : 0, 0, p.model); }); }
   realTraffic.end();
   for (const k of trafTypes) { k.body.count = k.lights.count = k.n; k.body.instanceMatrix.needsUpdate = k.lights.instanceMatrix.needsUpdate = true; if (k.body.instanceColor) k.body.instanceColor.needsUpdate = true; }
 }
 // one traffic car: near, a real car model (the same one for this car on every client); far, or while it downloads, the simple shape
-function drawTrafficCar(i, x, y, z, yaw, color, type, spin, nearR, pitch = 0) {
-  if (Math.hypot(x - camera.position.x, z - camera.position.z) < nearR && realTraffic.add(realTraffic.modelFor(i), x, y, z, yaw, TCOL[color % 8], spin, pitch)) return;
+function drawTrafficCar(i, x, y, z, yaw, color, type, spin, nearR, pitch = 0, model = realTraffic.modelFor(i)) {
+  if (Math.hypot(x - camera.position.x, z - camera.position.z) < nearR && realTraffic.add(model, x, y, z, yaw, TCOL[color % 8], spin, pitch)) return;
   const k = trafTypes[type] || trafTypes[0]; if (k.n >= 128) return;
   dummy.position.set(x, y, z); dummy.rotation.set(pitch, yaw, 0, 'YXZ'); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); dummy.rotation.set(0, 0, 0, 'XYZ');
   k.body.setMatrixAt(k.n, dummy.matrix); k.body.setColorAt(k.n, trafCol.setHex(TCOL[color % 8])); k.lights.setMatrixAt(k.n, dummy.matrix); k.n++;

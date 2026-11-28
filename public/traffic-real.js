@@ -20,7 +20,7 @@ export const TRAFFIC_MODELS = [
   // vans and trucks
   ['sprinter', 5.91, 0.7], ['daily', 5.57, 0.5], ['ducato', 5.41, 0.6], ['econo', 5.4, 0.4], ['tnvan', 5.2, 0.4], ['boxtruck', 7.5, 0.5], ['garbage', 8.0, 0.25],
   // buses and service cars
-  ['erga', 9.0, 0.45], ['townbus', 10.5, 0.3], ['taxi1', 5.39, 0.5], ['police', 4.67, 0.3], ['ambulance', 6.2, 0.25],
+  ['erga', 9.0, 0.9], ['townbus', 10.5, 0.6], ['taxi1', 5.39, 1.8], ['police', 4.67, 0.3], ['ambulance', 6.2, 0.25],
 ].map(([id, len, w, yaw = 0]) => ({ id, len, w, yaw }));
 
 const CAP = 12;                                    // max copies of one model drawn at once

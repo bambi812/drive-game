@@ -141,7 +141,7 @@ export function buildTown(c) {
   }
 
   // ---------------------------------------------------------------- repeated small things (instanced at the end)
-  const I = { sill: [], lantern: [], table: [], chair: [], umbrella: [], car: [], bench: [], vendR: [], vendB: [], balcony: [], bay: [], pole: [], busstop: [], post: [], bollard: [], tree: [], sakura: [], planter: [], bin: [], palm: [], pine: [], box: [] };
+  const I = { sill: [], lantern: [], table: [], chair: [], umbrella: [], car: [], bench: [], vendR: [], vendB: [], balcony: [], bay: [], pole: [], busstop: [], post: [], bollard: [], tree: [], sakura: [], planter: [], bin: [], palm: [], pine: [], box: [], stoop: [], mailbox: [] };
   const CAR_COLS = [0xf4f4f4, 0x23262b, 0xb9bec5, 0x9d1f26, 0x1f4f96, 0xe8c33a, 0x2f7d55, 0x6a6f77, 0xdadde1, 0x111316];
   const parkCar = (x, z, ry) => { I.car.push({ x, y: H + 0.07, z, ry: ry + (rnd() - 0.5) * 0.04, c: pick(CAR_COLS) }); solidRect(x, z, 1.85, 4.3, ry); };
   const tree = (x, z, s = R(0.45, 0.6), sak = false) => { (sak ? I.sakura : I.tree).push({ x, y: H, z, ry: R(0, 6), sx: s, c: sak ? 0xffffff : new THREE.Color().setHSL(R(0.27, 0.34), 0.3, R(0.8, 1.0)).getHex() }); c.solidAdd(x, z, 0.35); };
@@ -759,7 +759,7 @@ export function buildTown(c) {
   // a strip of ground laid on the slope (driveways, front paths, lawns)
   const drape = (mat, cx, cz, ry, lx, lz, w, d, col) => { const g = paint(new THREE.PlaneGeometry(w, d, 1, 3).rotateX(-PI / 2).translate(lx, 0, lz).rotateY(ry).translate(cx, 0, cz), col), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, W.terrainH(p.getX(i), p.getZ(i)) + 0.07); add(mat, cx, cz, g); };
   const homeAt = homes.map(() => []), villas = [villaGeo('#f6f1e6', '#8f4636'), villaGeo('#e9d9bd', '#3b4654'), villaGeo('#dfe6ea', '#2f3338')], villaAt = villas.map(() => []);
-  const plots = [];
+  const plots = [], driveCars = [];
   function home(cx, cz, ry, kind) {
     const k = kind === 'ski' ? 3 : kind === 'desert' ? 4 : kind === 'resort' ? (rnd() < 0.5 ? 0 : 2) : pick(TOWN_HOMES), garage = HAS_GARAGE[k];
     const [mx, mz] = at(cx, cz, ry, garage ? 1.6 : 0, 0);                   // the middle of the plot; the garage hangs off one side of the house
@@ -768,6 +768,8 @@ export function buildTown(c) {
     plots.push({ mx, mz, ry, w: garage ? 12 : 9.6, depth: 9.2, kind: W.districtAt(cx, cz, 1.12)?.kind || 'village' });
     if (garage) { const [gx, gz] = at(cx, cz, ry, 5.65, -0.3); solidRect(gx, gz, 3.3, 5.8, ry); drape('lot', cx, cz, ry, 5.65, 5.4, 2.9, 5.8, '#c9cbcf'); }
     drape('pave', cx, cz, ry, 0, 6, 1.3, 4.6, '#e4ded2');
+    { const [sx, sz] = at(cx, cz, ry, 0, 3.55); I.stoop.push({ x: sx, y: H - 0.1, z: sz, ry }); const [mx2, mz2] = at(cx, cz, ry, -1.4, 7.6); I.mailbox.push({ x: mx2, y: W.terrainH(mx2, mz2), z: mz2, ry }); }
+    if (garage && rnd() < 0.65) { const [px, pz] = at(cx, cz, ry, 5.65, 5.6); driveCars.push({ x: px, y: W.terrainH(px, pz) + 0.09, z: pz, yaw: ry + (rnd() < 0.75 ? PI : 0) }); }
     if (kind !== 'desert' && kind !== 'ski') for (const s of rnd() < 0.6 ? [-1, 1] : []) { const [hx, hz] = at(cx, cz, ry, s < 0 ? -4.9 : garage ? 7.7 : 4.9, 3); add('solid', hx, hz, place(B(0.1, 0.12, 6.2, 0, 0.55, 0, '#e4e1d8'), hx, hz, ry, 0, 0.25, 0)); for (let z = -3; z <= 3; z += 1) add('solid', hx, hz, place(B(0.12, 0.85, 0.12, 0, 0.2, z, '#e4e1d8'), hx, hz, ry, 0, 0.1, 0)); }
     if (rnd() < 0.5) { const [x, z] = at(cx, cz, ry, rnd() < 0.5 ? -6.5 : garage ? 9.5 : 6.5, 1); if (!taken(x, z) && W.anyRoadDist(x, z, 10) > 8.5) (kind === 'resort' ? I.palm : kind === 'ski' ? I.pine : I.tree).push({ x, y: W.terrainH(x, z) - 0.2, z, ry: R(0, 6), sx: R(0.45, 0.7) }); }
     return true;
@@ -989,6 +991,8 @@ export function buildTown(c) {
   small(G([B(1.6, 0.55, 0.7, 0, 0.28, 0, '#8d8577'), paint(new THREE.IcosahedronGeometry(0.4, 0).translate(-0.42, 0.72, 0), '#3f8a44'), paint(new THREE.IcosahedronGeometry(0.45, 0).translate(0.3, 0.75, 0), '#4f9a3e'), paint(new THREE.IcosahedronGeometry(0.14, 0).translate(0.05, 1.05, 0.2), '#e85d8a')]), I.planter);
   small(G([B(0.5, 0.95, 0.5, 0, 0.48, 0, '#4a6741'), B(0.55, 0.08, 0.55, 0, 0.99, 0, '#2f3f2a')]), I.bin);
   small(G([B(0.12, 0.02, 5, 0, 0, 0, '#e8e8e2')]), I.bay, false, 'small');
+  small(G([B(2, 0.2, 1.25, 0, 0.1, 0.62, '#bdb6a8'), B(1.8, 0.2, 0.85, 0, 0.3, 0.43, '#c9c2b4'), B(1.6, 0.2, 0.45, 0, 0.5, 0.22, '#d6cfc1'), B(2.2, 0.12, 1.1, 0, 2.95, 0.5, '#5a4a40'), B(0.1, 2.4, 0.1, -0.95, 1.55, 0.95, '#f1ece0'), B(0.1, 2.4, 0.1, 0.95, 1.55, 0.95, '#f1ece0'), B(0.05, 0.05, 1.2, -0.9, 1.15, 0.6, '#3c4048'), B(0.05, 0.05, 1.2, 0.9, 1.15, 0.6, '#3c4048'), B(0.05, 0.75, 0.05, -0.9, 0.75, 1.18, '#3c4048'), B(0.05, 0.75, 0.05, 0.9, 0.75, 1.18, '#3c4048')]), I.stoop, true, 'mid');
+  small(G([B(0.09, 1, 0.09, 0, 0.5, 0, '#6b5138'), B(0.24, 0.24, 0.42, 0, 1.1, 0, '#2f4f7a'), B(0.03, 0.2, 0.12, 0.14, 1.2, 0.05, '#d6322c')]), I.mailbox, false);
   instances(paint(new THREE.BoxGeometry(3.2, 0.03, 0.7), '#f4f4f0'), mats.flat, stripes, { cast: false, receive: true });
   instances(G([CYL(0.1, 0.12, 6, 6, 0, 3, 0, '#4a4f57'), B(0.45, 1.3, 0.4, 0, 5.6, 0, '#22252a'), paint(new THREE.SphereGeometry(0.15, 6, 4).translate(0, 6, 0.22), '#ff3030'), paint(new THREE.SphereGeometry(0.15, 6, 4).translate(0, 5.6, 0.22), '#ffc830'), paint(new THREE.SphereGeometry(0.15, 6, 4).translate(0, 5.2, 0.22), '#38e060')]), stdV, lights);
   instances(TG.broad.geo, TG.broad.mat, I.tree); instances(TG.sakura.geo, TG.sakura.mat, I.sakura); instances(TG.palm.geo, TG.palm.mat, I.palm); instances(TG.pine.geo, TG.pine.mat, I.pine);
@@ -997,5 +1001,5 @@ export function buildTown(c) {
     for (const [[ax, az, ay], [bx, bz, by]] of wires) for (const [off, y] of [[-0.7, 8.65], [0.7, 8.65], [0, 8.05]]) { const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), px = -dz / len * off, pz = dx / len * off; o.position.set((ax + bx) / 2 + px, (ay + by) / 2 + y - 0.12, (az + bz) / 2 + pz); o.rotation.set(-Math.atan2(by - ay, len), Math.atan2(dx, dz), 0, 'YXZ'); o.scale.set(1, 1, Math.hypot(len, by - ay)); o.updateMatrix(); wm.setMatrixAt(n++, o.matrix); }
     wm.computeBoundingSphere(); scene.add(wm); }
 
-  return { lots, taken, civic };
+  return { lots, taken, civic, driveCars };
 }
