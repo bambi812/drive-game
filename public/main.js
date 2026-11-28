@@ -11,6 +11,7 @@ import { newCar, stepCar, groundAt, placeCar, freezeCar, impulseAt, crashBounce,
 import { CARS, DEFAULT_CAR, carSpec, SPEED_TRAPS, DRIFT_ZONES, DEFAULT_COS, RIMS, RACES } from './catalog.js';
 import { initMap } from './map.js';
 import { buildTown } from './town.js';
+import { buildPromenade } from './promenade.js';
 import { makeTrafficTypes } from './traffic-models.js';
 import { createRealTraffic } from './traffic-real.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
@@ -322,6 +323,7 @@ const solidBox = (cx, cz, hw, hd) => { const o = { x: cx, z: cz, r: 0, hw, hd };
 const lampGeo = merge([paint(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 6).translate(0, 4.25, 0), '#59616b'), paint(new THREE.BoxGeometry(2.2, 0.12, 0.12).translate(1, 8.45, 0), '#59616b'), paint(new THREE.BoxGeometry(0.7, 0.18, 0.4).translate(2, 8.35, 0), '#fff3b0')]).scale(0.8, 0.8, 0.8);
 const town = buildTown({ scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, ribbon, roadMat, stdV, lampGeo, free, trees: FOL, solidAdd, solidBox });
 townTaken = town.taken;
+const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
 const cityLots = town.lots;
 {
   // streetlights: the main loop and every road wherever it runs through a district or over a bridge
@@ -587,7 +589,7 @@ const prefs = loadSettings();
 const car = { engine: true, lights: false, blink: 0, hazard: false, park: false, cruise: 0 };
 let lookBack = 0;
 const keys = {}, inp = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false }; let steerRaw = 0;
-const SPOTS = [['Downtown', 0, -150], ['Shopping District', 60, 720], ['The Port', -100, 1800], ['The Strip', 2560, -690], ['Summit', -950, -2300], ['Snow Village', -40, -3330], ['Dragon Pass', -1010, -2850], ['Green Highlands', 3700, -1300], ['Palm Resort', -2300, 370], ['Mirror Lake', 520, -1270], ['Speedway', 2020, 1470]];   // same names as on the map
+const SPOTS = [['Downtown', 0, -150], ['Shopping District', 60, 720], ['Old Market Promenade', -722, 420], ['The Port', -100, 1800], ['The Strip', 2560, -690], ['Summit', -950, -2300], ['Snow Village', -40, -3330], ['Dragon Pass', -1010, -2850], ['Green Highlands', 3700, -1300], ['Palm Resort', -2300, 370], ['Mirror Lake', 520, -1270], ['Speedway', 2020, 1470]];   // same names as on the map
 let mode = 'drive', fly = { yaw: 0, pitch: -0.2 };
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
@@ -1250,7 +1252,7 @@ function frame() {
   sun.position.copy(fx).addScaledVector(SUN_DIR, 400); sun.target.position.copy(fx);
   waterNormal.offset.set(t * 0.004, t * 0.002); waterU.uTime.value = t; clouds.position.x = (t * 6) % 600;
   if (!canDraw()) return;
-  hideFar(performance.now()); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
+  hideFar(performance.now()); promenade.update(camera.position); grass.update(camera.position.x, camera.position.z); lod.update(camera.position, performance.now()); updateTerrainLod(camera.position, settings.drawDistance); autoResolution(performance.now());
   fpsAvg += (1 / Math.max(dt, 1e-3) - fpsAvg) * 0.05; if (mode === 'drive') { fxLines.draw(settings.quality === 'low' || !settings.speedLines ? 0 : Math.min(1, Math.max(0, (c.kmh - 160) / 140) + (c.nitroOn ? 0.45 : 0))); updateVoices(c, dt, t); rumble(c, navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null, performance.now()); } dbg.update(performance.now());
   if (settings.showFps && (frameNo = (frameNo + 1) % 20) === 0) setText('fps', Math.round(fpsAvg) + ' FPS');
   if (canDraw()) renderer.render(scene, camera);

@@ -88,6 +88,7 @@ const POIS = [
   ...W.MALLS.map(m => city(m.name, 'shop', m.x, m.z)),
   ...W.DISTRICTS.filter(d => KIND_TYPE[d.kind]).map(d => city(d.name[0] + d.name.slice(1).toLowerCase(), KIND_TYPE[d.kind], d.x, d.z)),
   city('Drift arena', 'fun', W.PLAZA.x, W.PLAZA.z),
+  city('Old Market Promenade', 'shop', W.PROMENADE.x, W.PROMENADE.z),
   ...['Skyline Run', 'Dragon Pass', 'Glacier Flow', 'East Crest', 'Pine Valley', 'Eagle Ridge', 'Timber Road', 'Glacier Road', 'Summit Climb', 'Quarry Road', 'Mesa Switchbacks', 'Villa Hill', 'Speedway', 'The Strip', 'Sunset Bridge'].map(n => { const p = mid(n); return { type: 'road', name: n, x: p.x, z: p.z }; }),
 ];
 const AREAS = [...W.DISTRICTS.map(d => [d.name, d.x, d.z]), ['RED CANYON', 2200, -420], ['THE PEAKS', -1500, -2050], ['DRAGON PASS', -1180, -3030], ['GREEN HIGHLANDS', 4450, -2300], ['SNOW PEAKS', -1950, -3750], ['MIRROR LAKE', W.LAKE.x, W.LAKE.z], ['PALM ISLAND', -2350, 900], ['SPEEDWAY', 2200, 1760]];

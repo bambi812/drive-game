@@ -327,6 +327,7 @@ export function buildTown(c) {
     return null;
   }
   for (const g of W.GARAGES) reserve(g.cx, g.cz, 56, 56);
+  reserve(W.PROMENADE.x, W.PROMENADE.z, W.PROMENADE.hl * 2 + 6, W.PROMENADE.hw * 2 + 3);
   for (const p of W.PADS) reserve(p.x, p.z, p.r * 2 + 8, p.r * 2 + 8);
   reserve(W.PLAZA.x, W.PLAZA.z, W.PLAZA.r * 2 + 6, W.PLAZA.r * 2 + 6);
   reserve((W.AIRFIELD.x0 + W.AIRFIELD.x1) / 2, (W.AIRFIELD.z0 + W.AIRFIELD.z1) / 2, W.AIRFIELD.x1 - W.AIRFIELD.x0, W.AIRFIELD.z1 - W.AIRFIELD.z0);

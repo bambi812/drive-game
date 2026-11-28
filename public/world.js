@@ -283,6 +283,7 @@ export const MALLS = [          // [x, z] = centre of the lot: building on the n
   { name: 'Meadow Park Mall', x: 657, z: 1260 }, { name: 'East Gate Mall', x: 1921, z: 1092 }, { name: 'Dune Mall', x: 2420, z: -1130 }, { name: 'Marina Mall', x: -2163, z: 187 }, { name: 'Harbour Outlet', x: -520, z: 2040 },
 ];
 export const MALL_W = 150, MALL_D = 120;
+export const PROMENADE = { x: -640, z: 420, hl: 65, hw: 22 };                      // pedestrian street with walk-in shops (promenade.js); half sizes
 export function pavedAt(x, z) {
   if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r) return true;
   return x > AIRFIELD.x0 && x < AIRFIELD.x1 && z > AIRFIELD.z0 && z < AIRFIELD.z1;
@@ -380,7 +381,8 @@ const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 
   const closest = (x, z, tx, tz, along = 0) => { let best = 1e9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = near.get(key(x + i * 40, z + j * 40)); if (!l) continue; for (const [px, pz, ux, uz] of l) { if (along && Math.abs(ux * tx + uz * tz) < along) continue; const d = Math.hypot(x - px, z - pz); if (d < best) best = d; } } return best; };
   const buildable = (d, x, z) => ((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 < 0.94 && !pavedAt(x, z) && carve(x, z) < 0.02 && carve(x + 16, z) < 0.1 && carve(x - 16, z) < 0.1 && carve(x, z + 16) < 0.1 && carve(x, z - 16) < 0.1
     && !MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 + 14 && Math.abs(z - m.z) < MALL_D / 2 + 14) && !SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r + 10) && !PADS.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 18)
-    && !GARAGES.some(g => Math.hypot(x - g.cx, z - g.cz) < 52) && !Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 22);
+    && !GARAGES.some(g => Math.hypot(x - g.cx, z - g.cz) < 52) && !Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 22)
+    && !(Math.abs(x - PROMENADE.x) < PROMENADE.hl + 9 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 9);
   DISTRICTS.forEach((d, n) => {
     const plan = PLAN[d.kind]; if (!plan) return; const [gap, turn, curve] = plan, rnd = mulberry(7001 + n * 131), a = (rnd() - 0.5) * 2 * turn, ux = Math.cos(a), uz = Math.sin(a), R = Math.hypot(d.rx, d.rz);
     const lines = [];
