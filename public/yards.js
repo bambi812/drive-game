@@ -6,7 +6,7 @@ import * as W from './world.js';
 const PI = Math.PI;
 const URBAN = new Set(['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown', 'campus']);
 
-export function buildYards({ add, claim, taken, paint, merge, canvasTex, instances, stdV, solidAdd, trees, cars }) {
+export function buildYards({ add, claim, strip, taken, paint, merge, canvasTex, instances, stdV, solidAdd, trees, cars }) {
   let seed = 4711; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const R = (a, b) => a + rnd() * (b - a), pick = a => a[(rnd() * a.length) | 0];
   const at = (cx, cz, ry, lx, lz) => [cx + lx * Math.cos(ry) + lz * Math.sin(ry), cz - lx * Math.sin(ry) + lz * Math.cos(ry)];
@@ -17,6 +17,12 @@ export function buildYards({ add, claim, taken, paint, merge, canvasTex, instanc
   function ground(mat, cx, cz, ry, lx, lz, w, d, col, off = 0.06) {
     const g = paint(new THREE.PlaneGeometry(w, d, Math.max(1, Math.ceil(w / 4)), Math.max(1, Math.ceil(d / 4))).rotateX(-PI / 2).translate(lx, 0, lz).rotateY(ry).translate(cx, 0, cz), col), p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) { p.setY(i, W.terrainH(p.getX(i), p.getZ(i)) + off); uv.setXY(i, p.getX(i) / 6, p.getZ(i) / 6); }
+    g.computeVertexNormals(); add(mat, cx, cz, g);
+  }
+  // the same, with the far edge slanting: from z0 (x = x0) and z1 (x = x1) up to the near edge at zn
+  function slant(mat, cx, cz, ry, x0, x1, z0, z1, zn, col, off = 0.06) {
+    const deep = zn - Math.min(z0, z1), g = paint(new THREE.PlaneGeometry(1, 1, Math.max(1, Math.ceil((x1 - x0) / 4)), Math.max(1, Math.ceil(deep / 4))).rotateX(-PI / 2), col), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i) + 0.5, v = p.getZ(i) + 0.5, far = z0 + (z1 - z0) * u, [x, z] = at(cx, cz, ry, x0 + (x1 - x0) * u, far + (zn - far) * v); p.setXYZ(i, x, W.terrainH(x, z) + off, z); uv.setXY(i, x / 6, z / 6); }
     g.computeVertexNormals(); add(mat, cx, cz, g);
   }
   // fence panels or hedge along a straight run, in local coordinates of the plot
@@ -32,12 +38,12 @@ export function buildYards({ add, claim, taken, paint, merge, canvasTex, instanc
   };
 
   // one household's garden: grass, boundary, a place to sit and a thing or two. (0, +d/2) is the side by the house.
-  function garden(cx, cz, ry, w, d, kind) {
+  function garden(cx, cz, ry, w, d, kind, bare) {
     const hw = w / 2, hd = d / 2;
-    ground(surface(kind), cx, cz, ry, 0, 0, w - 0.2, d - 0.1, grass(kind));
+    if (!bare) ground(surface(kind), cx, cz, ry, 0, 0, w - 0.2, d - 0.1, grass(kind));
     const hedge = (kind === 'resort' || kind === 'villas') ? rnd() < 0.7 : rnd() < 0.2, col = pick([0xf4f1e8, 0x9b6b43, 0x7a5236, 0xd8cdb4, 0x6f7a84]);
     const list = hedge ? L.hedge : L.fence, c = hedge ? pick([0x3f7a3a, 0x4d8a42, 0x356b34]) : col;
-    run(list, cx, cz, ry, -hw + 0.1, hd, -hw + 0.1, -hd + 0.1, c); run(list, cx, cz, ry, hw - 0.1, hd, hw - 0.1, -hd + 0.1, c); run(list, cx, cz, ry, -hw + 0.1, -hd + 0.1, hw - 0.1, -hd + 0.1, c);
+    if (!bare) { run(list, cx, cz, ry, -hw + 0.1, hd, -hw + 0.1, -hd + 0.1, c); run(list, cx, cz, ry, hw - 0.1, hd, hw - 0.1, -hd + 0.1, c); run(list, cx, cz, ry, -hw + 0.1, -hd + 0.1, hw - 0.1, -hd + 0.1, c); }
     const spot = (lx, lz) => at(cx, cz, ry, lx, lz);
     if (d >= 6.5) {                                                          // patio by the house
       const px = R(-hw + 2.4, hw - 2.4), pw = Math.min(4.4, w - 1), [x, z] = spot(px, hd - 1.7);
@@ -95,7 +101,7 @@ export function buildYards({ add, claim, taken, paint, merge, canvasTex, instanc
 
   // a whole house lot: lawn beside the house, a front garden behind its own fence, and the back garden as far as there is room
   const STYLES = ['picket', 'picket', 'hedge', 'wall', 'rail', 'wood', 'picket'];
-  function lot({ mx, mz, ry, w, rear, front, side, house, door, drive, villa, kind }) {
+  function lot({ mx, mz, ry, w, rear, front, side, house, door, drive, villa, kind, cols, cw }) {
     const hw = w / 2, spot = (lx, lz) => at(mx, mz, ry, lx, lz), cold = kind === 'ski', dry = kind === 'desert';
     const lawn = grass(kind), mat = surface(kind);
     const patch = (x0, x1, z0, z1) => { if (x1 - x0 > 0.3 && z1 - z0 > 0.3) ground(mat, mx, mz, ry, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, lawn); };
@@ -133,11 +139,53 @@ export function buildYards({ add, claim, taken, paint, merge, canvasTex, instanc
       }
       if (drive !== null && rnd() < 0.4) put(L.bin, ...spot(drive - 1.15, side - 0.4), ry, { c: pick([0x3f6b3a, 0x2d5c9a, 0x5a5e66]) });
     }
-    // the back garden: the claimed strip plus whatever lies free behind it
-    let end = rear;
-    for (const d of [21, 18, 15, 12, 9, 6, 3]) { const [x, z] = spot(0, rear - d / 2); if (claim(x, z, w - 0.05, d, ry, 6, 8.8)) { end = rear - d; break; } }
-    const depth = house - end;
-    if (depth > 0.8) garden(...spot(0, house - depth / 2), ry, w, depth, kind);
+    back({ mx, mz, ry, house, rear, kind, cols, cw });
+  }
+
+  // the back garden, whatever shape it grew into: lawn strip by strip, a boundary round the outline, then the things in it
+  function back({ mx, mz, ry, house, rear, kind, cols, cw }) {
+    const spot = (lx, lz) => at(mx, mz, ry, lx, lz), lawn = grass(kind), mat = surface(kind);
+    const used = cols.filter(q => house - q.end > 0.8).sort((a, b) => a.x - b.x); if (!used.length) return;
+    const hedge = (kind === 'resort' || kind === 'villas') ? rnd() < 0.7 : rnd() < 0.2, list = hedge ? L.hedge : L.fence;
+    const c = hedge ? pick([0x3f7a3a, 0x4d8a42, 0x356b34]) : pick([0xf4f1e8, 0x9b6b43, 0x7a5236, 0xd8cdb4, 0x6f7a84]);
+    const joined = (p, q) => p && q && Math.abs(q.x - p.x - cw) < 0.1 && Math.abs(q.end - p.end) < 6.5;      // side by side, and close enough in depth to share a corner
+    used.forEach((q, i) => {
+      const x0 = q.x - cw / 2, x1 = q.x + cw / 2, left = used[i - 1], right = used[i + 1];
+      const zl = joined(left, q) ? (left.end + q.end) / 2 : q.end, zr = joined(q, right) ? (right.end + q.end) / 2 : q.end;
+      slant(mat, mx, mz, ry, x0, x1, zl, zr, house, lawn);
+      run(list, mx, mz, ry, x0, zl + 0.05, x1, zr + 0.05, c);
+      if (!left || Math.abs(left.x - (q.x - cw)) > 0.1) run(list, mx, mz, ry, x0 + 0.07, house, x0 + 0.07, zl, c);
+      if (!right || Math.abs(right.x - (q.x + cw)) > 0.1) run(list, mx, mz, ry, x1 - 0.07, house, x1 - 0.07, zr, c);
+      else if (!joined(q, right)) run(list, mx, mz, ry, x1, Math.max(q.end, right.end), x1, Math.min(q.end, right.end), c);      // a real step in the outline
+    });
+    // furniture over the part every middle strip reaches; what grew further gets trees, shrubs or a vegetable bed
+    const main = cols.filter(q => q.main), w = main.length * cw, end = Math.max(...main.map(q => q.end)), depth = house - end;
+    if (depth > 0.8) garden(...spot(0, house - depth / 2), ry, w, depth, kind, true);
+    for (const q of used) {
+      const top = q.main ? end : rear, spare = top - q.end; if (spare < 1.8) continue;
+      for (let z = top - 1.2; z > q.end + 0.9; z -= R(2.4, 4)) {
+        const [x, zz] = spot(q.x + R(-cw / 5, cw / 5), z), roll = rnd();
+        if (roll < 0.4) tree(x, zz, kind, R(0.3, 0.5)); else if (roll < 0.75) put(L.bush, x, zz, R(0, 6), { sx: R(0.6, 1.1) }); else if (roll < 0.9 && cw > 2.4 && kind !== 'desert' && kind !== 'ski') put(L.bed, x, zz, ry, { sx: Math.min(1.2, (cw - 0.6) / 2.8), sy: 1, sz: 0.8 });
+      }
+    }
+  }
+
+  // every back garden takes a step in turn, so two that face each other meet halfway; a strip stops at the first thing in
+  // its way. Strips beside the lot fill the wedges left where a street bends.
+  function lots(plots) {
+    for (const p of plots) {
+      const n = Math.max(2, Math.round(p.w / 4)); p.cw = p.w / n; p.cols = [];
+      for (let i = -2; i < n + 2; i++) p.cols.push({ x: -p.w / 2 + (i + 0.5) * p.cw, i, main: i >= 0 && i < n, end: p.rear, open: true });
+      p.n = n;
+    }
+    const grow = (p, q, step) => {
+      if (!q.main) { const inner = p.cols[(q.i < 0 ? q.i + 1 : q.i - 1) + 2]; if (inner.end > q.end - step + 0.05) return false; }      // a side strip never runs ahead of the one it hangs on
+      const [x, z] = at(p.mx, p.mz, p.ry, q.x, q.end - step / 2);
+      if (!strip(x, z, p.cw - 0.06, step, p.ry)) return false; q.end -= step; return true;
+    };
+    for (const [step, rounds] of [[2.4, 11], [0.9, 3]]) for (let r = 0; r < rounds; r++) for (const p of plots) for (const q of p.cols)
+      if (p.rear - q.end < 27 && (step < 2 || q.open) && !grow(p, q, step) && q.main) q.open = false;
+    for (const p of plots) lot(p);
   }
 
   // what is still open behind shops and towers. Among houses nothing is added: a garden belongs to a house, and the
@@ -185,5 +233,5 @@ export function buildYards({ add, claim, taken, paint, merge, canvasTex, instanc
     panel(L.rail, (g, w, h) => { for (let x = 4; x < w; x += 20) { g.fillRect(x, 8, 6, h); g.beginPath(); g.arc(x + 3, 9, 6, 0, 7); g.fill(); } g.fillRect(0, 24, w, 7); g.fillRect(0, 104, w, 7); }, 1.1);
   }
 
-  return { lot, fill, finish, garden };
+  return { lots, fill, finish, garden };
 }

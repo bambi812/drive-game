@@ -35,6 +35,52 @@ function paintedTex(size, base, count, mark) {
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] = Math.max(0, Math.min(255, d[i + k] * 127.5 / (sum[k] / (size * size))));
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t;
 }
+// relief from a picture: what is darker lies deeper (mortar joints, window recesses, gaps between stones)
+function dataTex(w, h, data) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+function normalsOf(w, h, height, strength) {
+  const out = new Uint8ClampedArray(w * h * 4), at = (x, y) => height[((y + h) % h) * w + ((x + w) % w)];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    out[i] = 127.5 - dx / l * 127.5; out[i + 1] = 127.5 + dy / l * 127.5; out[i + 2] = 127.5 + 127.5 / l; out[i + 3] = 255;
+  }
+  return dataTex(w, h, out);
+}
+const pixels = cv => cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+export function normalFromCanvas(cv, strength = 2.5) {
+  const d = pixels(cv), n = cv.width * cv.height, h = new Float32Array(n); for (let i = 0; i < n; i++) h[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.55 + d[i * 4 + 2] * 0.15) / 255;
+  return normalsOf(cv.width, cv.height, h, strength);
+}
+// glass is smooth and catches the sun, everything round it is matt: found by its blue tint
+export function glossFromCanvas(cv, wall = 0.9) {
+  const d = pixels(cv), out = new Uint8ClampedArray(d.length);
+  for (let i = 0; i < d.length; i += 4) { const v = d[i + 2] > d[i] + 22 ? 40 : wall * 255; out[i] = out[i + 1] = out[i + 2] = v; out[i + 3] = 255; }
+  return dataTex(cv.width, cv.height, out);
+}
+// fine stony grain, for asphalt and concrete
+export function grainNormal(strength = 3) { const S = 256, a = tileNoise(S, 64, 2, 91), b = tileNoise(S, 16, 3, 17), h = new Float32Array(S * S); for (let i = 0; i < h.length; i++) h[i] = a[i] * 0.8 + b[i] * 0.35; return normalsOf(S, S, h, strength); }
+// the painted houses: boards or courses on the walls, rows of tiles on the roofs, weathered paint everywhere (from the
+// position in the world, since these models carry colours only)
+export function houseMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), noise = texFrom(256, (() => { const a = tileNoise(256, 8, 4, 5), b = tileNoise(256, 64, 2, 8); return (x, y, i) => g8(0.5 + (a[i] - 0.5) * 0.7 + (b[i] - 0.5) * 0.8); })(), { srgb: false, normalize: true });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.tN = { value: noise };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHP; varying vec3 vHN;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec4 p = vec4(transformed, 1.0); vec3 n = objectNormal;
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+        #endif
+        vHP = (modelMatrix * p).xyz; vHN = normalize(mat3(modelMatrix) * n); }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHP; varying vec3 vHN; uniform sampler2D tN;').replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 n = normalize(vHN); float along = vHP.x * n.z - vHP.z * n.x; float nearK = 1.0 - smoothstep(60.0, 220.0, length(vHP - cameraPosition));
+        float grain = texture2D(tN, vec2(along, vHP.y) / 2.3).r * 0.6 + texture2D(tN, vHP.xz / 9.0 + vHP.y / 13.0).r * 0.4;
+        float k = 0.72 + 0.56 * grain;
+        if (abs(n.y) < 0.3) { float row = fract(vHP.y / 0.24); k *= 1.0 - nearK * 0.24 * (1.0 - smoothstep(0.0, 0.16, row)); k *= 1.0 + nearK * 0.07 * (row - 0.5); }
+        else if (abs(n.y) < 0.97) { float c = vHP.y / 0.2, row = fract(c), col = fract(along / 0.34 + floor(c) * 0.5); k *= 1.0 - nearK * (0.34 * (1.0 - smoothstep(0.0, 0.3, row)) + 0.2 * (1.0 - smoothstep(0.0, 0.08, col))); k *= 0.9 + 0.2 * fract(sin(floor(c) * 37.0 + floor(along / 0.34 + floor(c) * 0.5) * 91.0) * 437.5) * nearK + 0.1 * (1.0 - nearK); }
+        diffuseColor.rgb *= k; }`);
+  };
+  m.customProgramCacheKey = () => 'house-surface';
+  return m;
+}
 export function detailTextures() {
   const S = 256, n1 = tileNoise(S, 4, 5, 11), n2 = tileNoise(S, 16, 3, 23), n3 = tileNoise(S, 8, 4, 37), n4 = tileNoise(S, 32, 2, 41);
   const grass = paintedTex(512, '#5c8a38', 9000, (g, x, y, r, t) => {        // individual blades, a few straw-coloured ones
@@ -48,8 +94,8 @@ export function detailTextures() {
   const pave = texFrom(S, (x, y, i) => { const line = (x % 64 < 2 || y % 64 < 2) ? -0.12 : 0; return g8(0.52 + (n2[i] - 0.5) * 0.3 + (n4[i] - 0.5) * 0.25 + line); }, { normalize: true, srgb: false });
   return { grass, sand, rock, pave, macro };
 }
-export function asphaltTextures(plain = false) {   // 12 m x 16 m tile: worn lanes, tar seams, patches, cracks, aggregate; returns {map, rough}
-  const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const r = document.createElement('canvas'); r.width = W; r.height = H; const q = r.getContext('2d');
+export function asphaltTextures(plain = false, edges = true) {   // 12 m x 16 m tile: worn lanes, tar seams, patches, cracks, aggregate; returns {map, rough}
+  const W = 256, H = 512, c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; const g = c.getContext('2d'); g.scale(2, 2); const r = document.createElement('canvas'); r.width = W; r.height = H; const q = r.getContext('2d');
   const rng = (() => { let a = 77; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
   g.fillStyle = '#3a3c41'; g.fillRect(0, 0, W, H); q.fillStyle = '#e4e4e4'; q.fillRect(0, 0, W, H);
   for (let i = 0; i < 16000; i++) { const v = 40 + rng() * 55 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},${0.18 + rng() * 0.25})`; g.fillRect(rng() * W, rng() * H, 1 + rng() * 2.2, 1 + rng() * 2.2); }
@@ -61,8 +107,9 @@ export function asphaltTextures(plain = false) {   // 12 m x 16 m tile: worn lan
   g.lineWidth = 0.6; g.strokeStyle = 'rgba(8,8,10,.2)'; for (let k = 0; k < 4; k++) { let x = rng() * W, y = rng() * H; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (rng() - .5) * 22; y += rng() * 16; g.lineTo(x, y); } g.stroke(); }      // cracks
   for (let k = 0; k < 6; k++) { const x = rng() * W, y = rng() * H, rr = 8 + rng() * 14, gr = g.createRadialGradient(x, y, 1, x, y, rr); gr.addColorStop(0, 'rgba(10,10,12,.16)'); gr.addColorStop(1, 'rgba(10,10,12,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }  // oil
   const edge = (x, a) => { for (let y = 0; y < H; y += 2) if (rng() > 0.06) { g.fillStyle = `rgba(236,236,228,${a * (0.75 + rng() * 0.25)})`; g.fillRect(x, y, 4, 2.2); } };
-  if (!plain) { edge(W * 0.045, 0.95); edge(W * 0.955 - 4, 0.95); }                                                                                   // worn edge lines
+  if (!plain && edges) { edge(W * 0.045, 0.95); edge(W * 0.955 - 4, 0.95); }                                                                                   // worn edge lines
   for (let k = 0; k < (plain ? 0 : 2); k++) for (let y = k * 256 + 24; y < k * 256 + 136; y += 2) if (rng() > 0.1) { g.fillStyle = `rgba(242,194,48,${0.8 + rng() * 0.2})`; g.fillRect(W / 2 - 2, y, 4, 2.2); }          // dashed centre line
+  for (let i = 0; i < 26000; i++) { const v = rng(), x = rng() * W, y = rng() * H, s = 0.45 + rng() * 0.7; g.fillStyle = v < 0.5 ? `rgba(8,9,11,${0.28 + rng() * 0.3})` : v < 0.92 ? `rgba(128,128,132,${0.22 + rng() * 0.28})` : `rgba(205,200,190,${0.25 + rng() * 0.3})`; g.fillRect(x, y, s, s); }   // aggregate, over the paint too
   const map = new THREE.CanvasTexture(c), rough = new THREE.CanvasTexture(r); map.colorSpace = THREE.SRGBColorSpace;
   for (const t of [map, rough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; } return { map, rough };
 }

@@ -6,6 +6,7 @@ import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
 import { villaGeo } from './scenery.js';
 import { houseModels } from './houses.js';
+import { normalFromCanvas, glossFromCanvas, houseMaterial } from './visuals.js';
 import { buildYards } from './yards.js';
 
 // shopfront atlas: [name, second line, sign colour, text colour, kind]
@@ -17,6 +18,7 @@ const SHOPS = [
 ];
 const FOOD = [0, 1, 2, 11], CAFES = [3, 4], RETAIL = [6, 7, 8, 9, 10, 13, 15], ANY = [...FOOD, ...CAFES, ...RETAIL, 5, 12];
 
+const relief = (m, tex, strength, wall) => { m.normalMap = normalFromCanvas(tex.image, strength); if (wall !== undefined) { m.roughnessMap = glossFromCanvas(tex.image, wall); m.roughness = 1; } };
 export function buildTown(c) {
   const { lod, scene, R, rnd, merge, paint, instances, canvasTex, boxFaces, stdV, trees: TG } = c;
   let H = 6;                                        // ground height of the lot being built
@@ -127,6 +129,9 @@ export function buildTown(c) {
   };
   mats.fine = mats.solid;     // small details: no shadows, and only drawn from close by
   const CAST = { fine: false, shop: false, apt: true, glass: true, brick: true, modern: true, shutter: true, stone: true, ribbon: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, drive: false, path: false, neon: false };
+  for (const [name, tex, k, wall] of [['apt', aptTex, 2.6, 0.8], ['brick', brickTex, 3, 0.9], ['modern', modernTex, 2, 0.55], ['shutter', shutterTex, 2.8, 0.9], ['stone', stoneTex, 3, 0.85], ['ribbon', ribbonTex, 2, 0.5], ['glass', glassTex, 1.2]]) relief(mats[name], tex, k, wall);
+  relief(mats.pave, paveTex, 3); mats.path.normalMap = mats.pave.normalMap; relief(mats.lawn, lawnTex, 2.2); relief(mats.lot, lotTex, 2.5); mats.drive.normalMap = mats.lot.normalMap;
+  const houseMat = houseMaterial();
   const quads = new Map();   // merged geometry per 400 m cell
   const add = (mat, x, z, geo) => { const c = mat === 'fine' ? 200 : 400, k = (Math.floor(x / c) * 256 + Math.floor(z / c)) * 2 + (c === 200 ? 1 : 0); let q = quads.get(k); if (!q) quads.set(k, q = {}); (q[mat] ||= []).push(geo); };
 
@@ -717,6 +722,16 @@ export function buildTown(c) {
     if (!footprint(cx, cz, w, d, ry, (x, z) => { if (W.anyRoadDist(x, z, 14) < road || W.carveNear(x, z) > 0.15 || W.pavedAt(x, z) || W.parkAt(x, z)) return false; const h = W.terrainH(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > spread) return false; })) return false;
     H = lo + (hi - lo) * 0.5; reserve(cx, cz, w, d, ry); return true;
   }
+  // a small piece of garden: the same rules as a lot, with the land looked up once per 2 m square (there are very many)
+  const lands = new Map();
+  const land = (x, z) => { const i = Math.floor(x / 2), j = Math.floor(z / 2), k = i * 16384 + j; let ok = lands.get(k);
+    if (ok === undefined) { const px = i * 2 + 1, pz = j * 2 + 1; lands.set(k, ok = W.anyRoadDist(px, pz, 14) >= 9.4 && W.carveNear(px, pz) <= 0.15 && !W.pavedAt(px, pz) && !W.parkAt(px, pz)); }
+    return ok; };
+  function strip(cx, cz, w, d, ry) {
+    if (!vacant(rect(cx, cz, w, d, ry))) return false;
+    for (const [lx, lz] of [[0, 0], [-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) { const [x, z] = at(cx, cz, ry, lx, lz); if (!land(x, z)) return false; }
+    reserve(cx, cz, w, d, ry); return true;
+  }
   // nearest free axis-aligned lot to a wanted spot
   function findLot(px, pz, w, d, spread = 2.6, reach = 260) {
     for (let r = 0; r <= reach; r += 12) for (let a = 0; a < 6.28; a += r ? 12 / r : 7) { const x = Math.round(px + r * Math.cos(a)), z = Math.round(pz + r * Math.sin(a)); if (claim(x, z, w, d, 0, spread, 10.5)) return [x, z]; }
@@ -970,8 +985,8 @@ export function buildTown(c) {
       along += len;
     }
   }
-  const yards = buildYards({ add, claim, taken, paint, merge, canvasTex, instances, stdV, solidAdd: c.solidAdd, trees: { broad: I.tree, pine: I.pine, palm: I.palm }, cars: I.car });
-  for (const p of plots) yards.lot(p);
+  const yards = buildYards({ add, claim, strip, taken, paint, merge, canvasTex, instances, stdV, solidAdd: c.solidAdd, trees: { broad: I.tree, pine: I.pine, palm: I.palm }, cars: I.car });
+  yards.lots(plots);
   // the middle of the blocks: nothing there faces a street, so it is yards, gardens and car parks (towers and port sheds may stand there)
   const BACK = { downtown: 34, business: 46, casino: 44, port: 34, campus: 40, shopping: 17, food: 17, oldtown: 16, villas: 18, resort: 13, ski: 12, village: 14, town: 13, suburb: 12, desert: 15 };
   for (const d of W.DISTRICTS) {
@@ -1094,7 +1109,7 @@ export function buildTown(c) {
     yards.finish(); }
 
   // homes added along the open road
-  homes.forEach((g, i) => instances(g, stdV, homeAt[i].splice(builtHomes[i]), { receive: true, cell: 520 }));
+  homes.forEach((g, i) => instances(g, houseMat, homeAt[i].splice(builtHomes[i]), { receive: true, cell: 520 }));
 
   // ---------------------------------------------------------------- build the merged meshes and the instances
   for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); list.length = 0; m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); if (name === 'fine') lod.add(m, 'trim', false); }

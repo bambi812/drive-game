@@ -19,6 +19,7 @@ export const SURF = {
   sand:   { mu: 0.55, rr: 0.088, sink: 0.052 },  water:  { mu: 0.42, rr: 0.120, sink: 0 },     wood:  { mu: 0.86, rr: 0.016, sink: 0 },
 };
 const P = { y: 0, mu: 1, rr: 0.012, sink: 0, kind: 'road', depth: 0, wet: 0 };
+export const EXTRA = { height: null };    // the client adds what stands on the road: kerbs and pavements (x, z) -> height or null
 const DROP = 1.5;                  // road this far above the ground beside it = bridge or ledge (it has a guard rail)
 export function probe(x, z, o = P) {
   if (TEST.flat) { const s = SURF[TEST.kind]; o.y = 0; o.mu = s.mu; o.rr = s.rr; o.sink = s.sink; o.kind = TEST.kind; o.depth = 0; return o; }
@@ -34,6 +35,7 @@ export function probe(x, z, o = P) {
   o.y = y; o.mu = mix('mu'); o.rr = mix('rr'); o.sink = mix('sink'); o.depth = depth > 0 ? depth : 0;
   o.kind = wW > 0.5 ? 'water' : wR > 0.5 ? 'road' : wGv > 0.5 ? 'gravel' : wSd > 0.5 ? 'sand' : 'grass';
   const bumpK = o.kind === 'road' ? 0.0025 : o.kind === 'grass' ? 0.024 : o.kind === 'gravel' ? 0.018 : o.kind === 'sand' ? 0.016 : 0;
+  if (EXTRA.height) { const h = EXTRA.height(x, z); if (h !== null && h > o.y && h - o.y < 0.4) { o.y = h; o.kind = 'road'; o.mu = rd.mu; o.rr = rd.rr; o.sink = 0; return o; } }
   if (bumpK) o.y += bumpK * (Math.sin(x * 2.9 + z * 1.7) * Math.sin(z * 2.2 - x * 0.8) + 0.5 * Math.sin(x * 6.1 + z) * Math.sin(z * 5.3 - x));
   return o;
 }

@@ -7,14 +7,15 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { splitCorners, modelledSteer } from './wheels.js';
 import { initLobby } from './lobby.js';
-import { newCar, stepCar, groundAt, placeCar, freezeCar, impulseAt, crashBounce, pushOut, syncVel, bodyPoint, settleWheels, probe as probeGround, TEST as PHYS_TEST } from './physics.js';
+import { newCar, stepCar, groundAt, placeCar, freezeCar, impulseAt, crashBounce, pushOut, syncVel, bodyPoint, settleWheels, probe as probeGround, TEST as PHYS_TEST, EXTRA as PHYS_EXTRA } from './physics.js';
 import { CARS, DEFAULT_CAR, carSpec, SPEED_TRAPS, DRIFT_ZONES, DEFAULT_COS, RIMS, RACES } from './catalog.js';
 import { initMap, addPlaces } from './map.js';
 import { buildTown } from './town.js';
 import { buildPromenade } from './promenade.js';
 import { createWalker, makeCharacter } from './walker.js';
 import { makeTrafficTypes } from './traffic-models.js';
-import { createRealTraffic, TRAFFIC_MODELS } from './traffic-real.js';
+import { createRealTraffic, TRAFFIC_MODELS, hullFor } from './traffic-real.js';
+import { addPlates } from './plates.js';
 import { createLocalTraffic, densityAt } from './local-traffic.js';
 import { buildSignals } from './signals-view.js';
 import { createPedestrians } from './pedestrians.js';
@@ -30,7 +31,7 @@ import { EngineSound } from './engine-sound.js';
 import { initHud, initDebug, speedLines } from './hud.js';
 import { createFx, makeCarFx } from './fx.js';
 import { newChaseState, chaseStep } from './chase-cam.js';
-import { detailTextures, asphaltTextures, terrainMaterial, grassField } from './visuals.js';
+import { detailTextures, asphaltTextures, terrainMaterial, grassField, normalFromCanvas, grainNormal } from './visuals.js';
 import { makeFoliage } from './foliage.js';
 import { createLod, makeImpostor } from './lod.js';
 import { createDamage } from './damage.js';
@@ -228,6 +229,7 @@ const AT = asphaltTextures(), roadMat = new THREE.MeshStandardMaterial({ map: AT
 const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 { const pts = []; for (let i = 0; i <= ROAD.N; i++) { const k = i % ROAD.N; pts.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k], tx: ROAD.TX[k], tz: ROAD.TZ[k], s: i * ROAD.ds }); }
   ribbon(pts, W.ROAD_HALF, 16, roadMat);
+  { const n = grainNormal(2.6); n.repeat.set(6, 8); roadMat.normalMap = n; roadMat.normalScale.set(0.6, 0.6); }
   // gravel shoulders: the asphalt no longer ends in a hard cut; a rough strip blends it into the sand / grass
   const shTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8d8372'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 90 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v - 6},${v - 18},${0.25 + Math.random() * 0.4})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 2); } });
   const shMat = new THREE.MeshStandardMaterial({ map: shTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -238,18 +240,21 @@ const flatMat = new THREE.MeshStandardMaterial({ map: plainAsphaltTex, roughness
   // side roads: same asphalt, drawn just under the main road so junctions stay clean
   const laneMat = roadMat.clone(), vergeMat = shMat.clone(); laneMat.polygonOffsetFactor = laneMat.polygonOffsetUnits = -1.5; vergeMat.polygonOffsetFactor = vergeMat.polygonOffsetUnits = -0.5;
   const lanes = [], verges = [], paved = [], pavedMat = concreteMat.clone(); pavedMat.polygonOffsetFactor = pavedMat.polygonOffsetUnits = -0.4;
-  for (const lane of W.SIDE_ROADS) { lanes.push(ribbon(lane, W.SIDE_HALF, 16, laneMat, -0.02)); for (const sg of [-1, 1]) for (const r of stretches(lane.map(p => ({ x: p.x - p.tz * sg * (W.SIDE_HALF + 0.6), y: p.y + (p.cross || 0) * sg * (W.SIDE_HALF + 0.6), cross: p.cross, z: p.z + p.tx * sg * (W.SIDE_HALF + 0.6), tx: p.tx, tz: p.tz, s: p.s })))) (r.town ? paved : verges).push(ribbon(r.pts, 0.7, 6, r.town ? pavedMat : vergeMat, -0.04)); }
+  const kerbTex = asphaltTextures(false, false), streetMat = laneMat.clone(), streets = []; streetMat.map = kerbTex.map; streetMat.roughnessMap = kerbTex.rough;
+  for (const [n, lane] of W.SIDE_ROADS.entries()) { const own = !['highway', 'pass', 'ring', 'track'].includes(W.SIDE_ROADS.kinds[n]); (own ? streets : lanes).push(ribbon(lane, W.SIDE_HALF, 16, own ? streetMat : laneMat, -0.02)); for (const sg of [-1, 1]) for (const r of stretches(lane.map(p => ({ x: p.x - p.tz * sg * (W.SIDE_HALF + 0.6), y: p.y + (p.cross || 0) * sg * (W.SIDE_HALF + 0.6), cross: p.cross, z: p.z + p.tx * sg * (W.SIDE_HALF + 0.6), tx: p.tx, tz: p.tz, s: p.s })))) (r.town ? paved : verges).push(ribbon(r.pts, 0.7, 6, r.town ? pavedMat : vergeMat, -0.04)); }
   // one mesh for all side roads and one for their verges (two draw calls instead of forty)
-  for (const [list, mat] of [[lanes, laneMat], [verges, vergeMat], [paved, pavedMat]]) if (list.length) { for (const m of list) scene.remove(m); const m = new THREE.Mesh(mergeGeometries(list.map(m => m.geometry)), mat); m.receiveShadow = true; scene.add(m); } }
+  for (const [list, mat] of [[lanes, laneMat], [streets, streetMat], [verges, vergeMat], [paved, pavedMat]]) if (list.length) { for (const m of list) scene.remove(m); const m = new THREE.Mesh(mergeGeometries(list.map(m => m.geometry)), mat); m.receiveShadow = true; scene.add(m); } }
 // intersections: one paved surface where roads meet (main loop, side roads and city avenues)
 { const mainPts = []; for (let i = 0; i <= ROAD.N; i++) { const k = i % ROAD.N; mainPts.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k] }); }
   const roads = [{ pts: mainPts, half: W.ROAD_HALF, shoulder: 1.6, closed: true, rank: 3 }, ...W.SIDE_ROADS.map((pts, i) => ({ pts, half: W.SIDE_HALF, rank: W.SIDE_ROADS.kinds[i] === 'local' ? 0.5 + i / 1e5 : 1 + i / 1000 }))];
   const plain = asphaltTextures(true), asphalt = new THREE.MeshStandardMaterial({ map: plain.map, roughnessMap: plain.rough, roughness: 1, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  asphalt.normalMap = roadMat.normalMap; asphalt.normalScale.copy(roadMat.normalScale);
   buildJunctions({ scene, roads, asphalt, clear: SIGNALS.map(s => ({ x: s.x, z: s.z, r: STOP + 0.4 })), paint: new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) }); }
 // pavements with a kerb along every road inside a district, and zebra crossings where one stops at a side street
 const WALKS = [], KERBS = [], pavements = createPavements();
-{ const walkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8f9092'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 150 + Math.random() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speckle(g, w, h, 700, .12); });
-  const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95, side: THREE.DoubleSide }); pavements.material = walkMat; const zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+{ const walkTex = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#6f7072'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 146 + Math.random() * 26 | 0; g.fillStyle = `rgb(${v},${v},${v - 5})`; g.fillRect(x * 128 + 3, y * 128 + 3, 122, 122); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x * 128 + 3, y * 128 + 3, 122, 3); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x * 128 + 3, y * 128 + 122, 122, 3); } speckle(g, w, h, 14000, .16);
+    for (let i = 0; i < 40; i++) { const x = Math.random() * w, y = Math.random() * h, r = 6 + Math.random() * 30, gr = g.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, `rgba(50,45,38,${0.06 + Math.random() * 0.14})`); gr.addColorStop(1, 'rgba(50,45,38,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } });
+  const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, normalMap: normalFromCanvas(walkTex.image, 3), roughness: 0.92, side: THREE.DoubleSide }); pavements.material = walkMat; const zebraMat = new THREE.MeshStandardMaterial({ color: 0xdedfd8, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   const cells = new Map(), cell = (mat, x, z) => { const k = mat + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { mat, pos: [], uv: [], idx: [] }); return c; };
   const quad = (c, v) => { const o = c.pos.length / 3; for (const [x, y, z] of v) { c.pos.push(x, y, z); c.uv.push(x / 2.4, z / 2.4); } c.idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); };
   const main = []; for (let i = 0; i <= ROAD.N; i += 2) { const k = i % ROAD.N; main.push({ x: ROAD.X[k], y: ROAD.Y[k], z: ROAD.Z[k], tx: ROAD.TX[k], tz: ROAD.TZ[k] }); }
@@ -389,11 +394,13 @@ const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, 
   wall: (x, z, y) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; } });
 // other cars that have been crashed into
 const wrecks = createWrecks({ scene, make: (model, color) => realTraffic.make(model, color),
+  parked: (x, z) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.car && Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; },
   ground: (x, z) => probeGround(x, z).y,
   wall: (x, z) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.car ? false : s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; } });
 // meeting another car: my side is the usual collision; a hard enough knock crumples and shoves theirs too
 function meetCar(c, key, car) {
-  const ct = hitCar(c, player.spec, car.x, car.z, car.yaw, car.vx, car.vz, car.mass);
+  Object.assign(car, hullFor(car.model));
+  const ct = hitCar(c, player.spec, car.x, car.z, car.yaw, car.vx, car.vz, car.mass, car);
   if (ct && ct.speed > 3) wrecks.strike(key, { ...car, color: TCOL[car.color % 8] }, ct);
 }
 // the cars people can be hit by: mine (driven, or parked while I walk) and the other players'
@@ -402,11 +409,12 @@ function carsForPeople(c) {
   cars.push({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, hl: h.hl, hw: h.hw, vx: driving ? c.u * sy + c.v * cy : 0, vz: driving ? c.u * cy - c.v * sy : 0,
     hit: speed => { if (!driving || !c.b) return; const keep = 1 - Math.min(0.1, speed * 0.004); c.b.vel[0] *= keep; c.b.vel[2] *= keep; shake = Math.max(shake, Math.min(0.5, speed / 30)); if (au) au.crash(Math.min(0.35, speed / 60)); },
     block: driving ? (x, z, r) => { const ct = satObb(hullPose(c, h), { x, z, fx: 0, fz: 1, hl: r, hw: r }); if (ct) { ct.width = 0.5; resolveHit(c, player.spec, ct, [0, 0, 0], undefined, 0, 1); } } : null });
-  for (const w of wrecks.all()) cars.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, hl: 2.2, hw: 0.95, vx: w.vx, vz: w.vz });
-  net.remotes.forEach(r => { const t = r.tgt, P = r.pos; if (!t || !P || t.ft) return; const s = Math.sin(P.yaw), k = Math.cos(P.yaw); cars.push({ x: P.x, y: P.y, z: P.z, yaw: P.yaw, hl: 2.1, hw: 0.92, vx: t.u * s + t.v * k, vz: t.u * k - t.v * s }); });
+  for (const w of wrecks.all()) cars.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, hl: w.hl, hw: w.hw, vx: w.vx, vz: w.vz });
+  net.remotes.forEach(r => { const t = r.tgt, P = r.pos; if (!t || !P || t.ft) return; const s = Math.sin(P.yaw), k = Math.cos(P.yaw); cars.push({ x: P.x, y: P.y, z: P.z, yaw: P.yaw, ...hullFrom(r.car), vx: t.u * s + t.v * k, vz: t.u * k - t.v * s }); });
   return cars;
 }
-const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, busStops: localTraffic.busStops, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
+PHYS_EXTRA.height = pavements.heightAt;
+const streetLife = buildStreets({ pavements, scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, busStops: localTraffic.busStops, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
 instances(merge([paint(new THREE.CylinderGeometry(0.68, 0.68, 0.04, 14).translate(0, 0.012, 0), '#4e3a28'), paint(new THREE.RingGeometry(0.68, 0.86, 14).rotateX(-Math.PI / 2).translate(0, 0.045, 0), '#8f8b83')]), stdV, treePits, { cast: false, receive: true, lod: 'mid', cell: 300 });
 { const slabs = pavements.level(town.fronts, terrainH), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
@@ -630,7 +638,7 @@ function prepareModel(root, id) {
   const pc = CARS[id].paint, drop = CARS[id].drop;
   if (drop) { const gone = []; root.traverse(o => { if (o.isMesh && (drop.test(o.name) || drop.test(o.material.name || ''))) gone.push(o); }); for (const o of gone) o.parent.remove(o); }   // a painted-on ground shadow, or a see-through shell that dulls or speckles the paint
   root.traverse(o => { if (!o.isMesh) return; const arr = Array.isArray(o.material) ? o.material : [o.material];
-    const out = arr.map(m => { const c = m.clone(), n = m.name || ''; if (CARS[id].solid && c.transparent && !/glass/i.test(n)) { if (c.opacity < 0.01) c.visible = false; else { c.transparent = false; c.depthWrite = true; c.opacity = 1; } } c.userData = { role: pc.body.test(n) ? 'paint' : pc.rims.test(n) || pc.rimPart?.test(o.name + '/' + n) ? 'rims' : '', base: c.color ? c.color.clone() : null }; if (CARS[id].flatPaint && c.userData.role === 'paint') c.map = null; return c; }); o.material = Array.isArray(o.material) ? out : out[0]; });
+    const out = arr.map(m => { const c = m.clone(), n = m.name || ''; if (CARS[id].solid && c.transparent && !/glass/i.test(n)) { if (c.opacity < 0.01) c.visible = false; else { c.transparent = false; c.depthWrite = true; c.opacity = 1; } } for (const t of [c.map, c.normalMap, c.roughnessMap]) if (t) t.anisotropy = 8; c.userData = { role: pc.body.test(n) ? 'paint' : pc.rims.test(n) || pc.rimPart?.test(o.name + '/' + n) ? 'rims' : '', base: c.color ? c.color.clone() : null }; if (CARS[id].flatPaint && c.userData.role === 'paint') c.map = null; return c; }); o.material = Array.isArray(o.material) ? out : out[0]; });
 }
 function buildSpoiler(level, mat, pos) {
   const g = new THREE.Group(), box = (w, h, d, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); };
@@ -658,7 +666,7 @@ function fillCar(holder, id, cos) {
   const def = CARS[id] || CARS[DEFAULT_CAR], token = {}; holder.userData.token = token; holder.userData.rig = null; holder.userData.cos = cos || DEFAULT_COS; holder.clear();   // the car gets the paint asked for, not the previous car's
   const fallback = () => { holder.add(procCar()); styleHolder(holder, id, cos); };       // only if there is no model, or it failed to load
   if (!def.model) return fallback();
-  const apply = raw => { if (holder.userData.token !== token) return; if (!raw) return fallback(); const mdl = raw.clone(true); prepareModel(mdl, id); const nm = normalizeModel(mdl, def, flips[id]); rigCar(nm, id); holder.clear(); holder.add(nm); holder.userData.rig = nm.userData.rig; if (holder === player.body) damage.prepare(holder); if (holder === player.body) contactBlob.scale.set(nm.userData.rig.width * 1.25, 1, nm.userData.rig.len * 1.12); styleHolder(holder, id, holder.userData.cos); };
+  const apply = raw => { if (holder.userData.token !== token) return; if (!raw) return fallback(); const mdl = raw.clone(true); prepareModel(mdl, id); const nm = normalizeModel(mdl, def, flips[id]); rigCar(nm, id); addPlates(nm, id, holder === player.body ? (net.name || 'driver') : (holder.userData.plate || id)); holder.clear(); holder.add(nm); holder.userData.rig = nm.userData.rig; if (holder === player.body) damage.prepare(holder); if (holder === player.body) contactBlob.scale.set(nm.userData.rig.width * 1.25, 1, nm.userData.rig.len * 1.12); styleHolder(holder, id, holder.userData.cos); };
   if (rawModels[id]) apply(rawModels[id]); else loadRaw(id).then(apply);
 }
 function loadRaw(id) {                                   // cached promise of the raw glTF scene
@@ -1000,8 +1008,8 @@ function netFrame(dt, c) {
     r.pitch += (-t.p - r.pitch) * k; r.roll += (t.rl - r.roll) * k;
     r.root.position.set(P.x, P.y, P.z); r.root.rotation.y = P.yaw; r.body.rotation.set(r.pitch, 0, r.roll); updateRigRemote(r.body.userData.rig, t.u, t.sw || 0, !!t.br, (t.g | 0) < 0, dt);
     remoteWalker(r, dt, k);
-    const d = Math.hypot(P.x - c.x, P.z - c.z); r.root.visible = d < (settings.quality === 'high' ? 900 : 450); if (r.needsModel && d < 400) { r.needsModel = false; fillCar(r.body, r.car, r.cos); } if ((r.shadowed ?? true) !== d < 45) { r.shadowed = d < 45; r.body.traverse(o => { if (o.isMesh) o.castShadow = r.shadowed; }); } r.tag.visible = d < 350 && !r.tgt.ft; { const f = Math.max(Math.min(1, Math.max(0.4, d / 18)), d / 40); r.tag.scale.set(4.4 * f, 1.1 * f, 1); }
-    if (mode === 'drive' && d < 5.5 && Math.abs(P.y - c.y) < 2 && !garage.open && race.id && race.list.some(m => m.id === r.id)) hitCar(c, player.spec, P.x, P.z, P.yaw, t.u * sy + t.v * cy, t.u * cy - t.v * sy, 1500);
+    const d = Math.hypot(P.x - c.x, P.z - c.z); r.root.visible = d < (settings.quality === 'high' ? 900 : 450); if (r.needsModel && d < 400) { r.needsModel = false; r.body.userData.plate = r.name; fillCar(r.body, r.car, r.cos); } if ((r.shadowed ?? true) !== d < 45) { r.shadowed = d < 45; r.body.traverse(o => { if (o.isMesh) o.castShadow = r.shadowed; }); } r.tag.visible = d < 350 && !r.tgt.ft; { const f = Math.max(Math.min(1, Math.max(0.4, d / 18)), d / 40); r.tag.scale.set(4.4 * f, 1.1 * f, 1); }
+    if (mode === 'drive' && d < 5.5 && Math.abs(P.y - c.y) < 2 && !garage.open && race.id && race.list.some(m => m.id === r.id)) hitCar(c, player.spec, P.x, P.z, P.yaw, t.u * sy + t.v * cy, t.u * cy - t.v * sy, 1500, hullFrom(r.car));
   });
   // traffic: advance server positions by their speed, ease the shown value toward it
   for (const k of trafTypes) k.n = 0;
@@ -1022,7 +1030,7 @@ function netFrame(dt, c) {
   // cars on all the other roads
   wrecks.update(Math.min(dt, 0.05), camera.position);
   const inRoad = [walker?.active ? walker : c, ...wrecks.all(), ...pedestrians.down];
-  if (mode === 'drive' && !garage.open) for (const w of wrecks.all()) if (Math.abs(w.x - c.x) < 6 && Math.abs(w.z - c.z) < 6 && Math.abs(w.y - c.y) < 2) { const ct = hitCar(c, player.spec, w.x, w.z, w.yaw, w.vx, w.vz, w.mass); if (ct && ct.speed > 1.5) wrecks.strike(w.key, w, ct); }
+  if (mode === 'drive' && !garage.open) for (const w of wrecks.all()) if (Math.abs(w.x - c.x) < 6 && Math.abs(w.z - c.z) < 6 && Math.abs(w.y - c.y) < 2) { const ct = hitCar(c, player.spec, w.x, w.z, w.yaw, w.vx, w.vz, w.mass, w); if (ct && ct.speed > 1.5) wrecks.strike(w.key, w, ct); }
   if (net.trafOn && !race.id && clockSkew !== null) localTraffic.update((now + clockSkew) / 1000 % 86400, dt, camera.position, walker?.active ? walker : c, 380 * settings.drawDistance, net.trafMax / 30, (car, p, v) => {
     if (wrecks.has(car)) return;
     const yawT = Math.atan2(p.fx, p.fz); car.spin = ((car.spin || 0) + v * dt / 0.33) % (Math.PI * 2);
@@ -1057,6 +1065,7 @@ function updateHitbox(c) {
 }
 // ---- collisions: the car's rectangular hull vs props (circles / boxes) and vs other cars. Impulses act at the contact point (the body spins on off-centre hits), with wall friction.
 let shake = 0;
+const hullFrom = id => { const def = CARS[id] || CARS[DEFAULT_CAR]; return { hl: (def.length || 4.4) / 2 - 0.08, hw: (def.width || 1.85) / 2 }; };
 const hullOf = () => { const def = CARS[player.id] || CARS[DEFAULT_CAR], rig = player.body.userData.rig; return { hl: (def.length || 4.4) / 2 - 0.08, hw: (def.width || (rig ? rig.width - 0.18 : 1.85)) / 2 }; };   // body only: no mirrors
 function crashFx(c, S, ct, vn) {              // feedback for a hit: shake, sound, sparks
   if (vn > 2.5) failDrift();
@@ -1075,16 +1084,16 @@ function collideProps(c, S, dt) {
   if (c.air || !c.b || c.cy - groundAt(c.cx, c.cz) > 3.2) return; const h = hullOf(), a = hullPose(c, h), cx0 = Math.floor(c.cx / 16), cz0 = Math.floor(c.cz / 16);
   const seen = new Set();
   for (let i = cx0 - 1; i <= cx0 + 1; i++) for (let j = cz0 - 1; j <= cz0 + 1; j++) { const arr = solids.get(sKey(i, j)); if (!arr) continue;
-    for (const o of [...arr]) { if (Math.abs(o.x - c.cx) > o.hw + o.r + 6 || Math.abs(o.z - c.cz) > o.hd + o.r + 6 || seen.has(o)) continue; seen.add(o); const ct = o.rail ? railHit(a, o.x, o.z, o.rail[0], o.rail[1], o.r) : o.hw ? satObb(a, { x: o.x, z: o.z, fx: 0, fz: 1, hl: o.hd, hw: o.hw }) : circleHull(a, o.x, o.z, o.r, Math.abs(c.u)); if (ct) { ct.width = o.hw ? 1.35 : o.rail ? 1.2 : Math.max(0.35, o.r * 1.6);
+    for (const o of [...arr]) { if (Math.abs(o.x - c.cx) > o.hw + o.r + 6 || Math.abs(o.z - c.cz) > o.hd + o.r + 6 || seen.has(o.car || o)) continue; seen.add(o.car || o); const ct = o.car ? satObb(a, { x: o.car.x, z: o.car.z, fx: Math.sin(o.car.yaw), fz: Math.cos(o.car.yaw), hl: o.car.hl, hw: o.car.hw }) : o.rail ? railHit(a, o.x, o.z, o.rail[0], o.rail[1], o.r) : o.hw ? satObb(a, { x: o.x, z: o.z, fx: 0, fz: 1, hl: o.hd, hw: o.hw }) : circleHull(a, o.x, o.z, o.r, Math.abs(c.u)); if (ct) { ct.width = o.car ? 1.1 : o.hw ? 1.35 : o.rail ? 1.2 : Math.max(0.35, o.r * 1.6);
       const gave = breakables.tryBreak(o, c.b.vel[0], c.b.vel[2]);          /* thin things give way: a dent and some speed lost, no dead stop */
       if (gave) { const sp = Math.hypot(c.b.vel[0], c.b.vel[2]), keep = gave.tall ? 0.82 : 0.94; c.b.vel[0] *= keep; c.b.vel[2] *= keep; syncVel(c); crashFx(c, S, ct, Math.min(gave.tall ? 7 : 2.5, sp * 0.3)); continue; }
       if (o.car) { const car = o.car, vn = resolveHit(c, S, ct, [0, 0, 0], 1400, crashBounce(0.2), 0.55);
-        if (vn > 3 && wrecks.strike(car, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, model: car.model, vx: 0, vz: 0, mass: 1400, color: TCOL[car.color % 8], restore: () => car.solids.forEach(([list, s]) => list.push(s)) }, { ...ct, speed: vn })) car.solids.forEach(([list, s]) => { const k = list.indexOf(s); if (k >= 0) list.splice(k, 1); });
+        if (vn > 3 && wrecks.strike(car, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, hl: car.hl, hw: car.hw, model: car.model, vx: 0, vz: 0, mass: 1400, color: TCOL[car.color % 8], restore: () => car.solids.forEach(([list, s]) => list.push(s)) }, { ...ct, speed: vn })) car.solids.forEach(([list, s]) => { const k = list.indexOf(s); if (k >= 0) list.splice(k, 1); });
         continue; }
       resolveHit(c, S, ct, [0, 0, 0], Infinity, crashBounce(0.12), 0.55, o.rail ? 0.1 : 0.4); a.x = c.cx; a.z = c.cz; } } }
 }
-function hitCar(c, S, x, z, yaw, ovx, ovz, mOther) {      // another car (remote player or traffic): mass-based impulse, only my side reacts
-  const h = hullOf(), a = hullPose(c, h), ct = satObb(a, { x, z, fx: Math.sin(yaw), fz: Math.cos(yaw), hl: 2.2, hw: 0.95 }); if (ct) { ct.width = 1.1; ct.speed = resolveHit(c, S, ct, [ovx, 0, ovz], mOther, crashBounce(0.22), 0.5); }
+function hitCar(c, S, x, z, yaw, ovx, ovz, mOther, size) {      // another car (remote player or traffic): mass-based impulse, only my side reacts
+  const h = hullOf(), a = hullPose(c, h), ct = satObb(a, { x, z, fx: Math.sin(yaw), fz: Math.cos(yaw), hl: size?.hl || 2.2, hw: size?.hw || 0.93 }); if (ct) { ct.width = 1.1; ct.speed = resolveHit(c, S, ct, [ovx, 0, ovz], mOther, crashBounce(0.22), 0.5); }
   return ct;
 }
 damageSys = createDamage({ scene, fx: FX, groundAt });
@@ -1231,9 +1240,9 @@ function applyResolution() {
 }
 function autoResolution(now) {
   if (!settings.autoRes || now - autoAt < 2000) return; autoAt = now;
-  const next = fpsAvg < 35 ? Math.max(0.85, autoScale - 0.05) : fpsAvg > 50 ? Math.min(1, autoScale + 0.06) : autoScale;
+  const next = fpsAvg < 35 ? Math.max(0.92, autoScale - 0.04) : fpsAvg > 50 ? Math.min(1, autoScale + 0.06) : autoScale;
   if (next !== autoScale) { autoScale = next; applyResolution(); }
-  if (autoScale <= 0.86 && fpsAvg < 28 && !floorWarned && settings.quality !== 'low') { floorWarned = true; UI.toast('Running slowly: try a lower quality in Settings (Graphics)', 'orange'); }
+  if (autoScale <= 0.93 && fpsAvg < 28 && !floorWarned && settings.quality !== 'low') { floorWarned = true; UI.toast('Running slowly: try a lower quality in Settings (Graphics)', 'orange'); }
 }
 function applyQuality(q, announce) {
   settings.quality = q; FX.setQuality(q); FX.setLight(sun); const dpr = devicePixelRatio || 1;

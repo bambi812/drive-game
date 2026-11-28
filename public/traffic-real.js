@@ -6,13 +6,14 @@
 // Models load only when a traffic car using them comes near; until then (and far away) the caller draws its simple procedural shapes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PLATE_W, PLATE_H, plateSpots, plateCell, trafficPlateMaterial, singlePlateMaterial } from './plates.js';
 
 // id, real length (m), how often it appears (relative), yaw = model faces backwards
 export const TRAFFIC_MODELS = [
   // kei cars, kei vans, kei trucks (Japan)
-  ['kei', 3.4, 1.2], ['minicab', 3.4, 1.0], ['keivan', 3.4, 0.8], ['hijet', 3.4, 1.0], ['carry', 3.4, 1.0], ['keitruck', 3.4, 0.8],
+  ['kei', 3.4, 1.2], ['minicab', 3.4, 1.0], ['keivan', 3.4, 0], ['hijet', 3.4, 1.0], ['carry', 3.4, 1.0], ['keitruck', 3.4, 0.8],
   // hatchbacks
-  ['fit3', 3.99, 1.4], ['cube', 3.89, 1.0], ['golf5', 4.22, 1.0, Math.PI], ['golf8', 4.28, 1.0, Math.PI], ['p206', 3.84, 0.8], ['punto', 3.76, 0.7], ['civic', 4.07, 0.8],
+  ['fit3', 3.99, 1.4], ['cube', 3.89, 0], ['golf5', 4.22, 1.0, Math.PI], ['golf8', 4.28, 1.0, Math.PI], ['p206', 3.84, 0], ['punto', 3.76, 0], ['civic', 4.07, 0.8],
   // sedans and a wagon
   ['mazda6', 4.87, 1.2], ['octavia', 4.7, 1.0], ['logan', 4.25, 0.7], ['logan2', 4.29, 0.7, Math.PI], ['tesla3', 4.69, 1.0], ['crownvic', 5.39, 0.6], ['caprice', 5.5, 0.4, Math.PI],
   // SUVs and minivans
@@ -22,6 +23,10 @@ export const TRAFFIC_MODELS = [
   // buses and service cars
   ['erga', 9.0, 0.9], ['townbus', 10.5, 0.6], ['taxi1', 5.39, 1.8], ['police', 4.67, 0.3], ['ambulance', 6.2, 0.25],
 ].map(([id, len, w, yaw = 0]) => ({ id, len, w, yaw }));
+// body width without the mirrors (m): what a car takes up on the road and what you can crash into
+const WIDE = { kei: 1.48, minicab: 1.48, keivan: 1.48, hijet: 1.48, carry: 1.48, keitruck: 1.48, fit3: 1.7, cube: 1.72, golf5: 1.76, golf8: 1.8, p206: 1.65, punto: 1.69, civic: 1.74, mazda6: 1.84, octavia: 1.82, logan: 1.74, logan2: 1.74, tesla3: 1.85, crownvic: 1.96, caprice: 1.98, tucson: 1.86, ioniq5: 1.89, gsuv: 1.85, vellfire: 1.85, sprinter: 2.0, daily: 2.1, ducato: 2.05, econo: 2.02, tnvan: 2.1, boxtruck: 2.5, garbage: 2.5, erga: 2.3, townbus: 2.5, taxi1: 1.9, police: 1.9, ambulance: 2.2 };
+for (const m of TRAFFIC_MODELS) m.wid = WIDE[m.id] || 1.85;
+export const hullFor = k => { const m = TRAFFIC_MODELS[k]; return m ? { hl: m.len / 2 - 0.05, hw: m.wid / 2 } : { hl: 2.2, hw: 0.92 }; };
 
 const CAP = 12;                                    // max copies of one model drawn at once
 const cum = []; { let s = 0; for (const m of TRAFFIC_MODELS) { s += m.w; cum.push(s); } }
@@ -79,18 +84,39 @@ function build(gltfScene, def, envTex) {
       if (!g.attributes.normal) g.computeVertexNormals(); return g; });
     const geo = mergeGeometries(list); if (!geo) continue;
     let m2;
-    if (k === 'paint') m2 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.45, envMap: envTex, envMapIntensity: 0.8 });
+    if (k === 'paint') m2 = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.06, envMap: envTex, envMapIntensity: 0.9 });
     else if (k === 'glass') m2 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.55, depthWrite: false, envMap: envTex, envMapIntensity: 1 });
     else if (k === 'plain') m2 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, envMap: envTex, envMapIntensity: 0.6 });
-    else { m2 = mat.clone(); m2.envMap = envTex; m2.envMapIntensity = 0.7; if (m2.transmission) m2.transmission = 0; if (m2.transparent) { m2.transparent = false; m2.alphaTest = 0; m2.depthWrite = true; } }   // body parts flagged 'blend' / transmission by the exporter: drawn solid (no see-through bodies)
+    else { m2 = mat.clone(); m2.map.anisotropy = 8; m2.envMap = envTex; m2.envMapIntensity = 0.7; if (m2.transmission) m2.transmission = 0; if (m2.transparent) { m2.transparent = false; m2.alphaTest = 0; m2.depthWrite = true; } }   // body parts flagged 'blend' / transmission by the exporter: drawn solid (no see-through bodies)
     m2.onBeforeCompile = wheelShader; m2.customProgramCacheKey = () => 'trafficWheel';
     const spin = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1); spin.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iSpin', spin);
     const im = new THREE.InstancedMesh(geo, m2, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = k === 'paint' || (!paint && k === 'plain'); im.receiveShadow = false; im.visible = false;                  /* the body's shadow is enough */
     if (k === 'paint') im.setColorAt(0, new THREE.Color(1, 1, 1));
     out.push({ im, spin, paint: k === 'paint' });
   }
+  const plates = plateGeometry(parts, def);
+  if (plates) {
+    const cell = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 2), 2); cell.setUsage(THREE.DynamicDrawUsage); plates.setAttribute('iPlate', cell);
+    const im = new THREE.InstancedMesh(plates, trafficPlateMaterial(), CAP); im.count = 0; im.frustumCulled = false; im.visible = false;
+    out.push({ im, spin: null, cell, paint: false });
+  }
   return { meshes: out, wheelR: 0.33, n: 0 };
 }
+// models with a number painted on them: its height above the ground [nose, tail], and how much bigger ours must be to hide it
+const PAINTED = { civic: [[0.41, 0.73], 1, 1.35], logan: [[0.45, 0.47], 1.1, 1], logan2: [[0.5, 0.48]], tesla3: [[null, 0.75], 1, 1.1], gsuv: [[0.46, 0.95], 1.05, 1], vellfire: [[0.45, 0.97], 1, 1.35], tnvan: [[0.49, 0.5], 1.47, 1.35], taxi1: [[0.45, 0.79], 1, 1.5] };
+// front and rear plate for one model, in the model's own space
+function plateGeometry(parts, def) {
+  const [heights, sx = 1, sy = 1] = PAINTED[def.id] || [[]], yaw = def.yaw;
+  const turn = new THREE.Group(), side = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), box = new THREE.Box3(); turn.rotation.y = yaw;
+  const meshes = parts.map(p => { const m = new THREE.Mesh(p.geo, side); turn.add(m); return m; }); turn.updateMatrixWorld(true); box.setFromObject(turn, true);
+  const back = new THREE.Matrix4().copy(turn.matrixWorld).invert();
+  const wants = heights.map(h => (h === null ? undefined : box.min.y + h));
+  const list = plateSpots(meshes, box, wants).filter(Boolean).map(m => new THREE.PlaneGeometry(PLATE_W * sx, PLATE_H * sy).applyMatrix4(m).applyMatrix4(back));
+  return list.length ? mergeGeometries(list) : null;
+}
+
+// which number a car carries: from what it is and its colour, so it keeps it when it is crashed into
+const plateOf = (k, colorHex) => ((Math.imul(colorHex + 1, 2654435761) >>> 20) + k * 7);
 
 export function createRealTraffic({ scene, loader, envTex }) {
   const models = TRAFFIC_MODELS.map(def => ({ def, state: 0, built: null }));    // state 0 = not asked, 1 = loading, 2 = ready, 3 = failed
@@ -109,7 +135,8 @@ export function createRealTraffic({ scene, loader, envTex }) {
       const M = models[k]; if (!ensure(k)) return false; const B = M.built; if (B.n >= CAP) return false;
       _p.set(x, y, z); _q.setFromEuler(_e.set(pitch, yaw, 0)).multiply(_flip.setFromAxisAngle(UPV, M.def.yaw));      // the nose follows the road up and down
       _m.compose(_p, _q, _s); _c.setHex(colorHex);
-      for (const x2 of B.meshes) { x2.im.setMatrixAt(B.n, _m); x2.spin.array[B.n] = spinAngle; if (x2.paint) x2.im.setColorAt(B.n, _c); }
+      const [u, v] = plateCell(plateOf(k, colorHex));
+      for (const x2 of B.meshes) { x2.im.setMatrixAt(B.n, _m); if (x2.spin) x2.spin.array[B.n] = spinAngle; if (x2.cell) x2.cell.setXY(B.n, u, v); if (x2.paint) x2.im.setColorAt(B.n, _c); }
       B.n++; return true;
     },
     // a car of its own (not instanced), for one that has been crashed into; null if the model is not loaded
@@ -118,6 +145,7 @@ export function createRealTraffic({ scene, loader, envTex }) {
       const car = new THREE.Group(), inner = new THREE.Group(); inner.rotation.y = M.def.yaw; car.add(inner);
       for (const x of M.built.meshes) {
         const src = x.im.geometry, g = new THREE.BufferGeometry();
+        if (x.cell) { for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, src.attributes[name].clone()); g.setIndex(src.index.clone()); inner.add(new THREE.Mesh(g, singlePlateMaterial(plateOf(k, colorHex)))); continue; }
         for (const name of ['position', 'normal', 'color', 'uv']) if (src.attributes[name]) g.setAttribute(name, src.attributes[name].clone());
         const mat = x.im.material.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'wreck'; if (x.paint) mat.color.setHex(colorHex);
         const mesh = new THREE.Mesh(g, mat); mesh.castShadow = x.im.castShadow; inner.add(mesh);
@@ -126,7 +154,7 @@ export function createRealTraffic({ scene, loader, envTex }) {
     },
     end() {
       for (const M of models) { const B = M.built; if (!B) continue;
-        for (const x of B.meshes) { x.im.count = B.n; x.im.visible = B.n > 0; if (B.n) { x.im.instanceMatrix.needsUpdate = true; x.spin.needsUpdate = true; if (x.im.instanceColor) x.im.instanceColor.needsUpdate = true; } } }
+        for (const x of B.meshes) { x.im.count = B.n; x.im.visible = B.n > 0; if (B.n) { x.im.instanceMatrix.needsUpdate = true; if (x.spin) x.spin.needsUpdate = true; if (x.cell) x.cell.needsUpdate = true; if (x.im.instanceColor) x.im.instanceColor.needsUpdate = true; } } }
     },
   };
 }

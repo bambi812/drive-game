@@ -7,20 +7,20 @@ import { TRAFFIC_MODELS } from './traffic-real.js';
 
 const PI = Math.PI;
 const SHOPPY = new Set(['downtown', 'shopping', 'business', 'casino', 'food', 'oldtown']);
-const SMALL = TRAFFIC_MODELS.map((m, i) => ({ ...m, i })).filter(m => m.len < 5.6 && !['police', 'ambulance', 'taxi1'].includes(m.id));
+const SMALL = TRAFFIC_MODELS.map((m, i) => ({ ...m, i })).filter(m => m.len < 5.2 && m.wid < 2 && !['police', 'ambulance', 'taxi1'].includes(m.id));
 const CELL = 100;
 
 // runs: stretches of pavement edge, each {pts: [{x, y, z, tx, tz, cross}], side, half, park}
 // extra: cars standing in private driveways [{x, y, z, yaw}]; keep: places whose way in must stay clear [{x, z, r}]
-export function buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs, extra = [], keep = [], busStops = [] }) {
+export function buildStreets({ pavements, scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs, extra = [], keep = [], busStops = [] }) {
   keep = [...keep, ...busStops.map(b => ({ x: b.x, z: b.z, r: 13 }))];
   let seed = 7331; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[(rnd() * a.length) | 0];
   const cells = new Map(), parked = new Map();
   const total = SMALL.reduce((s, m) => s + m.w, 0), model = () => { let k = rnd() * total; for (const m of SMALL) if ((k -= m.w) <= 0) return m.i; return SMALL[0].i; };
-  const park = (x, y, z, yaw) => {
+  const park = (x, y, z, yaw, m = model()) => {
     const k = Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let l = parked.get(k); if (!l) parked.set(k, l = []);
-    const car = { x, y, z, yaw, model: model(), color: (rnd() * 8) | 0, solids: [] }; l.push(car);
-    const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const s of [-1.1, 1.1]) { const [list, solid] = solidAdd(x + fx * s, z + fz * s, 0.85); solid.car = car; car.solids.push([list, solid]); }
+    const { len, wid } = TRAFFIC_MODELS[m], car = { x, y, z, yaw, model: m, color: (rnd() * 8) | 0, hl: len / 2 - 0.05, hw: wid / 2, solids: [] }; l.push(car);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const s of [-1, 0, 1]) { const [list, solid] = solidAdd(x + fx * s * (len - wid) / 2, z + fz * s * (len - wid) / 2, wid / 2); solid.car = car; car.solids.push([list, solid]); }
   };
   const quad = (key, x, z, v, col) => {
     const k = key + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { pos: [], col: [], idx: [] });
@@ -45,10 +45,11 @@ export function buildStreets({ scene, merge, paint, instances, canvasTex, stdV, 
       const cuts = paintPair ? 3 : 1, mix = (p, q, f) => ({ x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: p.z + (q.z - p.z) * f, tx: p.tx, tz: p.tz, cross: p.cross });
       for (let k = 0; k < cuts; k++) {
         const c0 = mix(a, b, k / cuts), c1 = mix(a, b, (k + 1) / cuts), col = paintPair ? paintPair[Math.floor((s[i - 1] + (k + 0.5) / cuts * (s[i] - s[i - 1])) / 0.85) % 2] : i % 2 ? STONE : STONE2;
-        quad('k', b.x, b.z, [at(c0, in0, 0.17), at(c0, in1, 0.17), at(c1, in0, 0.17), at(c1, in1, 0.17)], col);
-        quad('k', b.x, b.z, [at(c0, in0, 0), at(c0, in0, 0.17), at(c1, in0, 0), at(c1, in0, 0.17)], col);
+        const top = [at(c0, in0, 0.12), at(c0, in1, 0.12), at(c1, in0, 0.12), at(c1, in1, 0.12)]; quad('k', b.x, b.z, top, col); pavements.add(top);
+        quad('k', b.x, b.z, [at(c0, in0, 0), at(c0, in0, 0.12), at(c1, in0, 0), at(c1, in0, 0.12)], col);
       }
-      quad('g', b.x, b.z, [at(a, half - 0.45, 0.022), at(a, in0, 0.022), at(b, half - 0.45, 0.022), at(b, in0, 0.022)], GUTTER);
+      if (paintPair && paintPair[0] === BLUE) quad('g', b.x, b.z, [at(a, half - 2.22, 0.028), at(a, half - 2.12, 0.028), at(b, half - 2.22, 0.028), at(b, half - 2.12, 0.028)], LINE);     // the outer line of the parking lane
+      quad('g', b.x, b.z, [at(a, half - 0.12, 0.022), at(a, in0, 0.022), at(b, half - 0.12, 0.022), at(b, in0, 0.022)], GUTTER);
     }
     const sample = d => { let i = 1; while (i < pts.length - 1 && s[i] < d) i++; const a = pts[i - 1], b = pts[i], f = Math.max(0, Math.min(1, (d - s[i - 1]) / (s[i] - s[i - 1] || 1)));
       const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1; return { x: a.x + tx * f, y: a.y + (b.y - a.y) * f, z: a.z + tz * f, tx: tx / l, tz: tz / l, cross: a.cross || 0 }; };
@@ -58,16 +59,16 @@ export function buildStreets({ scene, merge, paint, instances, canvasTex, stdV, 
     // parked cars, nose along the traffic, clear of junctions, lights and ways in
     if (run.park) for (let d = 13; d < len - 13; d += 6.4) {
       if (rnd() > (shoppy ? 0.62 : 0.2)) continue;
-      const p = sample(d), [x, y, z] = at(p, half - 0.7, 0.02);
+      const m = model(), p = sample(d), [x, y, z] = at(p, half - 0.1 - TRAFFIC_MODELS[m].wid / 2, 0.02);
       if (SIGNALS.some(g => Math.hypot(g.x - x, g.z - z) < 24) || keep.some(k => Math.hypot(k.x - x, k.z - z) < k.r) || W.anyRoadDist(x, z, 8) < half - 1.2) continue;
-      park(x, y, z, heading(p) + (rnd() - 0.5) * 0.05);
+      park(x, y, z, heading(p) + (rnd() - 0.5) * 0.03, m);
       if (shoppy) place(L.meter, d + 2.9 * side, half + 0.65, 0, 0.12);
     }
     // parking bays marked out along the blue and white kerb
     if (run.park) for (let d = 13 - 3.2; d < len - 9; d += 6.4) {
       const p = sample(d), [x, , z] = at(p, half - 0.5, 0);
       if (SIGNALS.some(g => Math.hypot(g.x - x, g.z - z) < 24) || keep.some(k => Math.hypot(k.x - x, k.z - z) < Math.min(k.r, 13)) || W.anyRoadDist(x, z, 8) < half - 1.2) continue;
-      const q = sample(d + 0.12); quad('g', p.x, p.z, [at(p, half - 1.7, 0.03), at(p, half - 0.45, 0.03), at(q, half - 1.7, 0.03), at(q, half - 0.45, 0.03)], LINE);
+      const q = sample(d + 0.12); quad('g', p.x, p.z, [at(p, half - 2.22, 0.03), at(p, half - 0.1, 0.03), at(q, half - 2.22, 0.03), at(q, half - 0.1, 0.03)], LINE);
     }
     for (let d = 8 + rnd() * 30; d < len - 8; d += 55 + rnd() * 25) place(L.hydrant, d, half + 0.7, 0, 0.2);
     if (shoppy) { for (let d = 11; d < len - 8; d += 34 + rnd() * 20) place(L.bin, d, half + 0.75, 0, 0.3); if (len > 30 && rnd() < 0.4) { const d = 10 + rnd() * (len - 20); for (let k = 0; k < 3; k++) place(L.news, d + k * 0.6, half + 0.7, -PI / 2, 0.2); } }
