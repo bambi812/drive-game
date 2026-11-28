@@ -43,6 +43,7 @@ export function buildTown(c) {
       if (rnd() < 0.3) { g.fillStyle = '#d6d9dc'; g.fillRect(x + 4, y + 80, 20, 20); g.strokeStyle = '#8b9096'; g.lineWidth = 2; g.beginPath(); g.arc(x + 14, y + 90, 7, 0, 7); g.stroke(); } }  // AC unit
     g.fillStyle = 'rgba(0,0,0,.08)'; for (let f = 0; f < 4; f++) g.fillRect(0, f * 128 + 122, w, 6);
     g.fillStyle = '#b9bdc2'; g.fillRect(124, 0, 5, h); }, true);
+  const DOORS = [];                                                        // where each shopfront's door is painted (px of 512)
   const atlasTex = canvasTex(2048, 1024, g => {                           // 16 shopfronts, 512 x 256 each
     SHOPS.forEach(([jp, en, bg, fg, kind], i) => {
       g.save(); g.translate((i % 4) * 512, ((i / 4) | 0) * 256); g.beginPath(); g.rect(0, 0, 512, 256); g.clip();
@@ -52,7 +53,7 @@ export function buildTown(c) {
       g.fillStyle = fg; g.textBaseline = 'middle'; g.font = 'bold 40px sans-serif'; g.textAlign = 'left'; g.fillText(jp, 22, 41, 300); g.font = 'bold 22px sans-serif'; g.textAlign = 'right'; g.fillText(en, 492, 42, 160);
       if (kind === 'mart') { for (const [y, col] of [[74, '#ee7b22'], [82, '#1c9c4e'], [90, '#d6251f']]) { g.fillStyle = col; g.fillRect(0, y, 512, 7); } }
       // windows with a lit interior
-      const warm = kind === 'food' || kind === 'cafe', door = 196 + (rnd() < 0.5 ? 0 : 56);
+      const warm = kind === 'food' || kind === 'cafe', door = DOORS[i] = 196 + (rnd() < 0.5 ? 0 : 56);
       const pane = (x, y, w, h) => { sky(g, x, y, w, h, warm ? '#ffe3ae' : '#e8f6ff', warm ? '#b9743a' : '#8fb3cc');
         for (let s = 0; s < 3; s++) { const sy = y + h * (0.34 + s * 0.22); g.fillStyle = 'rgba(70,50,40,.55)'; g.fillRect(x + 4, sy, w - 8, 4);
           for (let px = x + 8; px < x + w - 12; px += 9 + rnd() * 9) { const ph = 8 + rnd() * 18; g.fillStyle = kind === 'bank' ? '#9fb2c4' : `hsl(${rnd() * 360},${warm ? 45 : 65}%,${38 + rnd() * 30}%)`; g.fillRect(px, sy - ph, 5 + rnd() * 6, ph); } }
@@ -97,6 +98,8 @@ export function buildTown(c) {
     const long = Math.max(w, d), short = Math.min(w, d), along = w >= d ? 0 : PI / 2, n = Math.max(1, Math.ceil(long / (short * 0.6)));
     for (let i = 0; i < n; i++) { const o = n === 1 ? 0 : -long / 2 + short / 2 + i * (long - short) / (n - 1), a = ry + along; c.solidAdd(cx + Math.cos(a) * o, cz - Math.sin(a) * o, short / 2); } };
   const atlasQuad = (i, w, h) => { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv, u0 = (i % 4) / 4, v0 = 1 - (((i / 4) | 0) + 1) / 4; for (let k = 0; k < u.count; k++) u.setXY(k, u0 + u.getX(k) * 0.25, v0 + u.getY(k) * 0.25); return paint(g, '#ffffff'); };
+  // a horizontal strip of a shopfront cell (0 = bottom of the cell, 1 = top)
+  const atlasPart = (i, w, h, lo, hi) => { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv, u0 = (i % 4) / 4, v0 = 1 - (((i / 4) | 0) + 1) / 4; for (let k = 0; k < u.count; k++) u.setXY(k, u0 + u.getX(k) * 0.25, v0 + (lo + u.getY(k) * (hi - lo)) * 0.25); return paint(g, '#ffffff'); };
   const vQuad = i => { const g = new THREE.PlaneGeometry(1, 3), u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, (i + u.getX(k)) / 8, u.getY(k)); return paint(g, '#ffffff'); };
   const flatRect = (mat, x0, z0, x1, z1, y, col = '#ffffff', tile = 4) => add(mat, (x0 + x1) / 2, (z0 + z1) / 2, boxFaces(x1 - x0, 0.04, z1 - z0, [2], 1 / tile, col).translate((x0 + x1) / 2, H + y, (z0 + z1) / 2));
   // a standing sign with its own texture (mall, gas station, cinema...)
@@ -108,7 +111,7 @@ export function buildTown(c) {
   }
 
   // ---------------------------------------------------------------- repeated small things (instanced at the end)
-  const I = { lantern: [], table: [], chair: [], umbrella: [], car: [], bench: [], vendR: [], vendB: [], balcony: [], bay: [], pole: [], busstop: [], post: [], bollard: [], tree: [], sakura: [], planter: [], bin: [], palm: [], pine: [], box: [] };
+  const I = { sill: [], lantern: [], table: [], chair: [], umbrella: [], car: [], bench: [], vendR: [], vendB: [], balcony: [], bay: [], pole: [], busstop: [], post: [], bollard: [], tree: [], sakura: [], planter: [], bin: [], palm: [], pine: [], box: [] };
   const CAR_COLS = [0xf4f4f4, 0x23262b, 0xb9bec5, 0x9d1f26, 0x1f4f96, 0xe8c33a, 0x2f7d55, 0x6a6f77, 0xdadde1, 0x111316];
   const parkCar = (x, z, ry) => { I.car.push({ x, y: H + 0.07, z, ry: ry + (rnd() - 0.5) * 0.04, c: pick(CAR_COLS) }); solidRect(x, z, 1.85, 4.3, ry); };
   const tree = (x, z, s = R(0.45, 0.6), sak = false) => { (sak ? I.sakura : I.tree).push({ x, y: H, z, ry: R(0, 6), sx: s, c: sak ? 0xffffff : new THREE.Color().setHSL(R(0.27, 0.34), 0.3, R(0.8, 1.0)).getHex() }); c.solidAdd(x, z, 0.35); };
@@ -117,13 +120,52 @@ export function buildTown(c) {
   // ---------------------------------------------------------------- one small shop: front on the street, 0-3 floors above
   const WALLS = ['#f1e6d3', '#e3c9a8', '#d9a98a', '#c98d6b', '#eeeeea', '#cfd8dc', '#e8d6b0', '#b7c7d6', '#d7d2c8', '#a9b8a2', '#8f9aa6'];
   const AWN = ['#c0392b', '#1f6f50', '#1d4e89', '#d98a2b', '#7b2d8b', '#2d2f36'];
+  // only the faces of a box that can be seen from the street (front, top, sides)
+  const face = (w, h, d, col) => boxFaces(w, h, d, [4, 2, 0, 1], 0.25, col);
+  // the relief of a shop's ground floor, built once for a 10 m front and stretched to fit: frames, glass, window display, step,
+  // pilasters and the ledge the sign sits on. Two door positions (as painted) times two sets of goods.
+  const KIT = {};
+  function frontKit(door0, set) {
+    const d = 10, gh = 4.2, sh = 2.9, rec = 0.8, zf = d / 2, w = 10, solid = [], glass = [], frame = set ? '#241610' : '#2f343b';
+    const put = (g, x, y, z) => solid.push(g.translate(x, y, z));
+    put(face(w, gh - sh, rec, '#d9d3c6'), 0, (sh + gh) / 2, zf - rec / 2);
+    put(boxFaces(w, 0.1, rec, [3], 0.25, '#6d665c'), 0, sh + 0.05, zf - rec / 2);
+    put(face(w + 0.1, 0.14, rec + 0.2, '#cfc8b8'), 0, gh - 0.02, zf - rec / 2 + 0.05);
+    for (const s of [-1, 1]) put(face(0.24, sh, rec, '#8d867a'), s * (w / 2 - 0.12), sh / 2, zf - rec / 2);
+    const inner = w - 0.4, door = ((door0 + 50) / 512 - 0.5) * inner, dw = 100 / 512 * inner, goods = set ? ['#d94a3a', '#e8b53a', '#d98a5a', '#f2efe6'] : ['#2f8fb5', '#4f9a3e', '#f2efe6', '#8d5bb5'];
+    for (const [a, b] of [[-w / 2 + 0.24, door - dw / 2], [door + dw / 2, w / 2 - 0.24]]) {
+      const len = b - a, x = (a + b) / 2; if (len < 0.5) continue;
+      put(face(len, 0.5, 0.2, '#4a4540'), x, 0.25, zf - 0.1);
+      glass.push(paint(new THREE.PlaneGeometry(len, sh - 0.5), '#ffffff').translate(x, 0.5 + (sh - 0.5) / 2, zf - 0.07));
+      put(face(len, 0.07, 0.1, frame), x, sh - 0.05, zf - 0.07); put(face(0.06, sh - 0.5, 0.1, frame), x, 0.5 + (sh - 0.5) / 2, zf - 0.07);
+      put(face(len - 0.1, 0.08, 0.45, '#8a6a4a'), x, 0.72, zf - 0.42);
+      for (let k = a + 0.3, n = 0; k < b - 0.2; k += 0.55 + ((n * 7) % 4) * 0.1, n++) { const h = 0.18 + ((n * 5 + set * 3) % 7) * 0.055; put(face(0.2 + (n % 3) * 0.07, h, 0.24, goods[(n + set) % 4]), k, 0.76 + h / 2, zf - 0.42); }
+    }
+    for (const s of [-1, 1]) put(face(0.09, sh, 0.12, frame), door + s * dw / 2, sh / 2, zf - 0.07);
+    put(face(dw, 0.09, 0.12, frame), door, 2.5, zf - 0.07);
+    glass.push(paint(new THREE.PlaneGeometry(dw, 2.45), '#ffffff').translate(door, 1.25, zf - 0.09));
+    put(face(0.05, 0.5, 0.05, '#e6e9ec'), door + 0.12, 1.15, zf - 0.01);
+    put(face(dw + 0.2, 0.1, 0.45, '#9a948a'), door, 0.05, zf + 0.15);
+    return { solid: merge(solid), glass: merge(glass), at: [] };
+  }
+  // the ground floor of a shop, in real depth: the painted interior set back and the relief kit in front of it
+  function storefront(cx, cz, ry, w, type, tint) {
+    const d = 10, gh = 4.2, sh = 2.9, rec = 0.8, zf = d / 2, put = (mat, g, y, z) => add(mat, cx, cz, place(g, cx, cz, ry, 0, y, z));
+    put('solid', B(w, gh, d - rec, 0, 0, 0, tint), gh / 2, -rec / 2);
+    put('shop', atlasPart(type, w - 0.4, sh, 0, 0.69), sh / 2, zf - rec + 0.02);
+    put('shop', atlasPart(type, w - 0.3, gh - sh - 0.16, 0.7, 0.985), (sh + gh) / 2, zf + 0.02);
+    const set = SHOPS[type][4] === 'food' || SHOPS[type][4] === 'cafe' ? 1 : 0, key = DOORS[type] + ':' + set;
+    (KIT[key] ||= frontKit(DOORS[type], set)).at.push({ x: cx, y: H, z: cz, ry, sx: w / 10, sy: 1, sz: 1 });
+  }
   function shop(cx, cz, ry, w, type, floors) {
     const d = 10, kind = SHOPS[type][4], gh = 4.2, uh = floors * 3.2, top = gh + uh, tint = pick(WALLS), add1 = (mat, g) => add(mat, cx, cz, g);
-    add1('solid', place(B(w, gh, d - 0.1, 0, 0, 0, tint), cx, cz, ry, 0, gh / 2, -0.05));
-    add1('shop', place(atlasQuad(type, w - 0.3, gh - 0.05), cx, cz, ry, 0, gh / 2, d / 2 + 0.02));
+    storefront(cx, cz, ry, w, type, tint);
     if (floors) {
       add1('apt', place(boxFaces(w - 0.1, uh, d - 0.5, [0, 1, 4, 5], 1 / 12.8, tint), cx, cz, ry, 0, gh + uh / 2, -0.25));
       for (let f = 1; f <= floors; f++) add1('solid', place(B(w, 0.14, d - 0.3, 0, 0, 0, '#9aa0a8'), cx, cz, ry, 0, gh + (f - 1) * 3.2 + 0.07, -0.25));
+      // stone sills and lintels standing out from every painted window, a balcony here and there
+      for (let f = 0; f < floors; f++) { const y = gh + f * 3.2; for (let x = -(w - 0.1) / 2 + 1.6; x + 1.2 < (w - 0.1) / 2; x += 3.2) { const [wx, wz] = at(cx, cz, ry, x, d / 2 - 0.44); I.sill.push({ x: wx, y: H + y, z: wz, ry }); }
+        if (rnd() < 0.22) { const [x, z] = at(cx, cz, ry, R(-w / 5, w / 5), d / 2 - 0.5); I.balcony.push({ x, y: H + y + 0.1, z, ry }); } }
       add1('solid', place(B(w + 0.1, 0.45, d - 0.2, 0, 0, 0, '#7c828b'), cx, cz, ry, 0, top + 0.22, -0.2));
       add1('solid', place(B(R(1.2, 2.2), R(0.6, 1.2), R(1, 1.8), 0, 0, 0, '#b4bac0'), cx, cz, ry, R(-w / 4, w / 4), top + 0.85, R(-3, 1)));
       if (rnd() < 0.3) add1('solid', place(CYL(0.8, 0.8, 1.5, 10, 0, 0, 0, '#d7dade'), cx, cz, ry, R(-w / 4, w / 4), top + 1.6, -2));
@@ -133,7 +175,7 @@ export function buildTown(c) {
       for (const s of [-1, 1]) add1('solid', place(B(w + 0.3, 0.22, d / 2 + 0.9, 0, 0, 0, roof).rotateX(s * 0.38), cx, cz, ry, 0, gh + 1.05, s * (d / 4 + 0.1)));
       add1('solid', place(B(w + 0.4, 0.28, 0.5, 0, 0, 0, '#23272e'), cx, cz, ry, 0, gh + 2.05, 0));
     }
-    if (kind !== 'bank' && kind !== 'mart') add1('solid', place(B(w - 0.7, 0.09, 1.5, 0, 0, 0, kind === 'food' ? '#2a2018' : pick(AWN)).rotateX(0.3), cx, cz, ry, 0, 3.05, d / 2 + 0.7));
+    if (kind !== 'bank' && kind !== 'mart') add1('solid', place(B(w - 0.7, 0.09, 1.5, 0, 0, 0, kind === 'food' ? '#2a2018' : pick(AWN)).rotateX(0.3), cx, cz, ry, 0, 2.88, d / 2 + 0.7));
     if (kind === 'food') for (const lx of [-w / 2 + 0.8, -w / 2 + 1.7, w / 2 - 1.7, w / 2 - 0.8]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 1.15); I.lantern.push({ x, y: H + 2.55, z, ry }); }
     if (kind === 'cafe') for (const lx of [-w / 4, w / 4]) { const [x, z] = at(cx, cz, ry, lx, d / 2 + 2.1); prop(I.table, x, z, ry, 0.4); I.umbrella.push({ x, y: H + 0.05, z, ry: R(0, 6), c: pick([0xd8433b, 0xf2efe6, 0x2f7d6b, 0xe9a32f]) });
       for (const s of [-1, 1]) { const [px, pz] = at(x, z, ry, s * 0.75, 0); I.chair.push({ x: px, y: H + 0.05, z: pz, ry: ry + s * PI / 2 }); } }
@@ -621,6 +663,8 @@ export function buildTown(c) {
   for (const q of quads.values()) for (const [name, list] of Object.entries(q)) { const m = new THREE.Mesh(merge(list), mats[name]); m.castShadow = !!CAST[name]; m.receiveShadow = true; scene.add(m); }
 
   const G = list => merge(list);
+  for (const k of Object.values(KIT)) { instances(k.solid, stdV, k.at.slice(), { cast: false, receive: true, lod: 'mid' }); instances(k.glass, mats.window, k.at, { cast: false, lod: 'small' }); }
+  instances(G([face(2.15, 0.1, 0.18, '#ded9cd').translate(0, 0.7, 0.02), face(2.15, 0.14, 0.1, '#ded9cd').translate(0, 2.68, -0.02)]), stdV, I.sill, { cast: false, lod: 'small' });
   instances(new THREE.BoxGeometry(10, 2.6, 3.9), new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.3 }), I.box, { cast: true, receive: true });
   const carGeo = (() => {                                                    // parked car: white paint takes the instance colour
     const cab = new THREE.BoxGeometry(1.66, 0.56, 2.45), p = cab.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setZ(i, p.getZ(i) * 0.62 - 0.12); p.setX(i, p.getX(i) * 0.88); }
