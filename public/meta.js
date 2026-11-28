@@ -31,11 +31,15 @@ function wake(on) {
 export const serverWaiting = wake;
 const api = async (path, opts = {}) => { wake(true); try { return await request(path, opts); } finally { wake(false); } };
 const request = async (path, opts = {}) => { const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'Request failed'), { status: r.status }); return j; };
-export const logoutLocal = () => localStorage.removeItem('session');
+// A Google account is remembered only while the game stays open (sessionStorage: gone when the tab or browser closes), so
+// the next person at this computer does not get it. A guest has no other way back in, so a guest stays saved.
+const token = () => sessionStorage.getItem('session') || localStorage.getItem('session');
+export const logoutLocal = () => { sessionStorage.removeItem('session'); localStorage.removeItem('session'); };
+const keep = (t, kind) => { logoutLocal(); (kind === 'google' ? sessionStorage : localStorage).setItem('session', t); };
 let accountKind = '';
 export async function logout() {
   if (accountKind === 'guest' && !window.confirm('You are playing as a guest. Logging out loses this progress for good. Connect Google first to keep it. Log out anyway?')) return;
-  const t = localStorage.getItem('session'); try { if (t) await api('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + t } }); } catch (e) { } logoutLocal(); location.reload();
+  const t = token(); try { if (t) await api('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + t } }); } catch (e) { } logoutLocal(); location.reload();
 }
 // Google Identity Services: the script loads once; the latest button to be shown receives the credential.
 let gsi = null, onCredential = null;
@@ -56,7 +60,7 @@ export async function setAccount(kind) {
   accountKind = kind;
   const out = $('logout'); if (out) out.onclick = () => { out.blur(); logout(); };
   const codeBtn = $('codebtn');
-  if (codeBtn) { codeBtn.style.display = kind === 'guest' ? 'block' : 'none'; codeBtn.onclick = async () => { codeBtn.blur(); try { const j = await api('/api/recovery', { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.getItem('session') } }); let copied = true; try { await navigator.clipboard.writeText(j.code); } catch (e) { copied = false; } window.prompt((copied ? 'Copied. ' : '') + 'Keep this recovery code somewhere safe. It signs you back into this save:', j.code); } catch (e) { toast(e.message, 'orange'); } }; }
+  if (codeBtn) { codeBtn.style.display = kind === 'guest' ? 'block' : 'none'; codeBtn.onclick = async () => { codeBtn.blur(); try { const j = await api('/api/recovery', { method: 'POST', headers: { authorization: 'Bearer ' + token() } }); let copied = true; try { await navigator.clipboard.writeText(j.code); } catch (e) { copied = false; } window.prompt((copied ? 'Copied. ' : '') + 'Keep this recovery code somewhere safe. It signs you back into this save:', j.code); } catch (e) { toast(e.message, 'orange'); } }; }
   const open = $('linkbtn'), ov = $('linkbox'), gb = $('linkg'), close = $('linkclose'), err = $('linkerr'); if (!open || !ov || !gb) return;
   if (kind !== 'guest') { open.style.display = ov.style.display = 'none'; return; }
   let cfg = {}; try { cfg = await api('/api/config'); } catch (e) { }
@@ -67,9 +71,9 @@ export async function setAccount(kind) {
     open.blur(); ov.style.display = 'flex'; if (err) err.textContent = '';
     googleButton(gb, 'continue_with', async credential => {
       try {
-        const j = await api('/api/google', { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.getItem('session') }, body: JSON.stringify({ credential }) });
+        const j = await api('/api/google', { method: 'POST', headers: { authorization: 'Bearer ' + token() }, body: JSON.stringify({ credential }) });
         if (j.existing && !window.confirm('This Google account already has its own saved game. Switch to it? Your guest progress will not move over.')) { await api('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + j.token } }); return; }
-        localStorage.setItem('session', j.token); location.reload();
+        keep(j.token, j.profile?.kind); location.reload();
       } catch (e) { if (err) err.textContent = e.message; }
     });
   };
@@ -87,14 +91,14 @@ export function setMoney(n) {
 }
 export function showKicked() { const o = $('kicked'); if (o) o.style.display = 'flex'; }
 export async function login(onToken) {
-  const t = localStorage.getItem('session');
-  if (t) { try { await api('/api/me', { headers: { authorization: 'Bearer ' + t } }); onToken(t); return; } catch (e) { if (e.status !== 401) { onToken(t); return; } logoutLocal(); } }   // a busy / waking server must not throw away a guest's save
+  const t = token();
+  if (t) { try { const me = await api('/api/me', { headers: { authorization: 'Bearer ' + t } }); keep(t, me.profile?.kind); onToken(t); return; } catch (e) { if (e.status !== 401) { onToken(t); return; } logoutLocal(); } }   // a busy / waking server must not throw away a guest's save
   showLogin(onToken, '');
 }
 export async function showLogin(onToken, msg) {
   const ov = $('login'), inp = $('nameinp'), btn = $('namebtn'), err = $('loginerr'), gb = $('gbtn'); if (!ov || !inp || !btn) return;
   const say = s => { if (err) err.textContent = s || ''; }; say(msg); ov.style.display = 'flex'; document.body.classList.add('atstart'); inp.value = localStorage.getItem('pname') || ''; setTimeout(() => inp.focus(), 50);
-  const done = j => { localStorage.setItem('session', j.token); ov.style.display = 'none'; document.body.classList.remove('atstart'); inp.blur(); onToken(j.token); };
+  const done = j => { keep(j.token, j.profile?.kind); ov.style.display = 'none'; document.body.classList.remove('atstart'); inp.blur(); onToken(j.token); };
   const guest = async () => { btn.disabled = true; try { const n = inp.value.trim().slice(0, 16); localStorage.setItem('pname', n); done(await api('/api/guest', { method: 'POST', body: JSON.stringify({ name: n }) })); } catch (e) { say(e.message); } btn.disabled = false; };
   const code = $('codeinp'), go = $('codego');
   if (code && go) { const restore = async () => { if (!code.value.trim()) return; try { done(await api('/api/restore', { method: 'POST', body: JSON.stringify({ code: code.value }) })); } catch (e) { say(e.message); } }; go.onclick = restore; code.onkeydown = e => { if (e.key === 'Enter') restore(); e.stopPropagation(); }; }
