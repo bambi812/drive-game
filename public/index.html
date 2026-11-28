@@ -44,12 +44,14 @@
 <div id="racehud"></div><div id="racecount"></div><div id="raceresults"></div>
 <div id="garage"></div><div id="prompt"></div>
 <div id="lobby"><div class="panel">
-  <div class="brand">DRIVE</div><div class="tag">Where do you want to drive?</div>
-  <button id="lobbysolo" class="lcard"><b>Solo</b><span>Just you and the traffic</span></button>
-  <button id="lobbypublic" class="lcard"><b>Public world</b><span>Drive with whoever is there</span><span id="lobbycount"></span></button>
-  <div class="lgroup"><b>Friends</b><span>A private world: only people with its code</span>
-    <button id="lobbycreate" type="button">Create a world</button>
-    <div class="ljoin"><input id="lobbycode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Friend's code"><button id="lobbyjoin" type="button">Join</button></div>
+  <div class="lhead"><div class="brand">DRIVE</div><div class="tag">Where do you want to drive?</div></div>
+  <div class="lcards">
+    <button id="lobbysolo" class="lcard"><div class="lshot"><img src="lobby/solo.jpg" alt=""></div><span class="lbody"><b>Solo</b><span>Just you, the open road and the traffic</span><i class="lgo">Start driving</i></span></button>
+    <button id="lobbypublic" class="lcard"><div class="lshot"><img src="lobby/public.jpg" alt=""><span id="lobbycount"></span></div><span class="lbody"><b>Public world</b><span>One shared map with whoever is online</span><i class="lgo">Join the world</i></span></button>
+    <div class="lcard lgroup"><div class="lshot"><img src="lobby/friends.jpg" alt=""></div><div class="lbody"><b>Friends</b><span>A private world: only people with its code</span>
+      <button id="lobbycreate" type="button">Create a world</button>
+      <div class="ljoin"><input id="lobbycode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Friend's code"><button id="lobbyjoin" type="button">Join</button></div>
+    </div></div>
   </div>
   <div id="lobbyerr"></div><button id="lobbyback" type="button">Back to the game</button>
 </div></div>

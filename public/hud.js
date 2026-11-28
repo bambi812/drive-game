@@ -8,16 +8,16 @@ export function initHud() {
   const setUnits = v => { mph = !!v; };
   // speedometer: a round dial with the revs as an arc, the speed in the middle, gear above it and the assists below
   let drawnAt = 0;
-  const FONT = '"Segoe UI Variable Display","Segoe UI",Roboto,system-ui,sans-serif';
+  const FONT = '"Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",sans-serif';
   const text = (t, x, y, size, color, weight = 600) => { g.font = `${weight} ${size}px ${FONT}`; g.textAlign = 'center'; g.fillStyle = color; g.fillText(t, x, y); };
   const arc = (r, from, to, width, color) => { if (to <= from) return; g.lineWidth = width; g.strokeStyle = color; g.beginPath(); g.arc(C, C, r, FROM + SWEEP * from, FROM + SWEEP * to); g.stroke(); };
   function draw(c, S, flags, now) {
     if (!g || now - drawnAt < 33) return; drawnAt = now; g.clearRect(0, 0, W, H); g.textBaseline = 'alphabetic'; g.lineCap = 'butt';
     const max = Math.ceil(S.redline / 1000) * 1000, n = Math.max(0, Math.min(1, c.rpm / max)), redN = S.redline / max - 0.05, flash = (c.lim || c.rpm > S.redline * 0.975) && Math.floor(now / 70) % 2 === 0;
-    g.fillStyle = 'rgba(14,18,26,.8)'; g.beginPath(); g.arc(C, C, 156, 0, 6.2832); g.fill();
+    g.fillStyle = 'rgba(11,12,15,.84)'; g.beginPath(); g.arc(C, C, 156, 0, 6.2832); g.fill();
     g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.12)'; g.stroke();
-    arc(138, 0, redN, 12, 'rgba(255,255,255,.1)'); arc(138, redN, 1, 12, 'rgba(255,90,103,.32)');
-    arc(138, 0, Math.min(n, redN), 12, flash ? '#ffffff' : '#3d82f6'); arc(138, redN, n, 12, flash ? '#ffffff' : '#ff5a67');
+    arc(140, 0, redN, 5, 'rgba(255,255,255,.14)'); arc(140, redN, 1, 5, 'rgba(224,36,27,.55)');
+    arc(140, 0, Math.min(n, redN), 5, '#ffffff'); arc(140, redN, n, 5, flash ? '#ffffff' : '#e0241b');
     for (let k = 0, N = max / 1000; k <= N; k++) {
       const a = FROM + SWEEP * k / N, cos = Math.cos(a), sin = Math.sin(a);
       g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(C + cos * 126, C + sin * 126); g.lineTo(C + cos * 118, C + sin * 118); g.stroke();
@@ -25,8 +25,8 @@ export function initHud() {
     }
     if (flags.boost > 0.05) arc(148, 0, Math.min(1, flags.boost), 4, '#ff8a3d');
     const gear = c.gear < 0 ? 'R' : (Math.abs(c.u) < 0.4 && c.gear === 1 && flags.thr < 0.05 ? 'N' : String(c.gear));
-    text(gear, C, 108, 30, flash ? '#ff5a67' : '#f6b948', 700);
-    text(String(Math.round(c.kmh * (mph ? 0.621371 : 1))), C, 188, 76, '#ffffff', 700);
+    text(gear, C, 108, 30, flash ? '#e0241b' : '#d8b56a', 600);
+    text(String(Math.round(c.kmh * (mph ? 0.621371 : 1))), C, 188, 82, '#ffffff', 600);
     text(mph ? 'MPH' : 'KM/H', C, 210, 14, '#939cae', 700);
     const car = flags.car || {}, tick = (now % 760) < 400;
     if ((car.blink === 1 || car.hazard) && tick) text('\u25C0', 112, 104, 20, '#52d98b');

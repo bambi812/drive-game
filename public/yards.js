@@ -140,13 +140,15 @@ export function buildYards({ add, claim, taken, paint, merge, instances, stdV, s
     for (const [w, d, step] of [[30, 19, 9], [19, 16, 7], [13, 12, 5], [9, 9, 4.5], [6, 6, 4]]) {
       for (const dist of W.DISTRICTS) {
         const home = HOMES.has(dist.kind); if (!home && !URBAN.has(dist.kind)) continue;
+        if (dist.box && (w < 13 || w >= 26)) continue;
         for (let x = dist.x - dist.rx; x <= dist.x + dist.rx; x += step) for (let z = dist.z - dist.rz; z <= dist.z + dist.rz; z += step) {
-          if (((x - dist.x) / dist.rx) ** 2 + ((z - dist.z) / dist.rz) ** 2 > 1.04 || taken(x, z) || W.terrainH(x, z) < 1.8) continue;
+          if (W.spread(dist, x, z) > 1.02 || (dist.box && W.districtAt(x, z) !== dist) || taken(x, z) || W.terrainH(x, z) < 1.8) continue;
           if (dist.kind === 'desert' && W.anyRoadDist(x, z, 40) > 34) continue;                   // beyond the houses the desert stays desert
           const ry = headingAt(x, z), turned = rnd() < 0.5 && w !== d, a = ry + (turned ? PI / 2 : 0);
           if (!claim(x, z, w, d, a, 5, 9.4)) continue;
           if (!home) { courtyard(x, z, a, w, d, dist.kind); continue; }
-          if (w >= 26) { const t = pick(['ball', 'foot', 'tennis', 'play', 'beds', 'green']); if (t === 'play') playground(x, z, a, w, d, dist.kind); else if (t === 'beds' && dist.kind !== 'ski' && dist.kind !== 'desert') allotments(x, z, a, w, d); else if (t === 'ball' || t === 'foot' || t === 'tennis') court(x, z, a, w, d, t); else green(x, z, a, w, d, dist.kind); }
+          if (dist.box) { if (rnd() < 0.3) green(x, z, a, w, d, dist.kind); else garden(x, z, a, w, d, dist.kind); }
+          else if (w >= 26) { const t = pick(['ball', 'foot', 'tennis', 'play', 'beds', 'green']); if (t === 'play') playground(x, z, a, w, d, dist.kind); else if (t === 'beds' && dist.kind !== 'ski' && dist.kind !== 'desert') allotments(x, z, a, w, d); else if (t === 'ball' || t === 'foot' || t === 'tennis') court(x, z, a, w, d, t); else green(x, z, a, w, d, dist.kind); }
           else if (w >= 19) { const t = pick(['play', 'beds', 'green', 'garden', 'garden']); if (t === 'play') playground(x, z, a, w, d, dist.kind); else if (t === 'beds' && dist.kind !== 'ski' && dist.kind !== 'desert') allotments(x, z, a, w, d); else if (t === 'green') green(x, z, a, w, d, dist.kind); else garden(x, z, a, w, d, dist.kind); }
           else garden(x, z, a, w, d, dist.kind);
         }

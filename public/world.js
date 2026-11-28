@@ -334,8 +334,12 @@ export const DISTRICTS = [
   { id: 'resort', name: 'PALM RESORT', x: -2330, z: 430, rx: 320, rz: 350, kind: 'resort' },
   { id: 'villas', name: 'VILLA HEIGHTS', x: -2330, z: -250, rx: 270, rz: 220, kind: 'villas' },
   { id: 'airfield', name: 'AIRFIELD', x: 2000, z: 2290, rx: 450, rz: 90, kind: 'airfield' },
+  // last, so the quarters above come first: the neighbourhoods that join them into one city (box: squarish, not oval)
+  { id: 'midtown', name: 'MIDTOWN', x: -40, z: 80, rx: 1080, rz: 840, kind: 'town', box: true, plan: [104, 0, 16] },
 ];
-export const districtAt = (x, z, grow = 1) => DISTRICTS.find(d => ((x - d.x) / (d.rx * grow)) ** 2 + ((z - d.z) / (d.rz * grow)) ** 2 < 1) || null;
+// how far out a point is in a district: 0 in the middle, 1 on its edge
+export const spread = (d, x, z) => { const a = Math.abs(x - d.x) / d.rx, b = Math.abs(z - d.z) / d.rz; return d.box ? Math.sqrt(Math.sqrt(a ** 4 + b ** 4)) : Math.hypot(a, b); };
+export const districtAt = (x, z, grow = 1) => DISTRICTS.find(d => spread(d, x, z) < grow) || null;
 // the built-up middle of the map, with the gaps between its quarters: parkland and lawns there, never farmland
 export const inCity = (x, z, grow = 1) => ((x + 30) / (1150 * grow)) ** 2 + ((z - 100) / (900 * grow)) ** 2 < 1;
 export const SPOTS = [
@@ -390,14 +394,14 @@ const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 
   for (const pts of SIDE_ROADS) for (const p of pts) know(p.x, p.z, p.tx, p.tz);
   // nearest known road point within 40 m, optionally only roads running the same way as (tx, tz)
   const closest = (x, z, tx, tz, along = 0) => { let best = 1e9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = near.get(key(x + i * 40, z + j * 40)); if (!l) continue; for (const [px, pz, ux, uz] of l) { if (along && Math.abs(ux * tx + uz * tz) < along) continue; const d = Math.hypot(x - px, z - pz); if (d < best) best = d; } } return best; };
-  const buildable = (d, x, z) => ((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 < 0.94 && !pavedAt(x, z) && carve(x, z) < 0.02 && carve(x + 16, z) < 0.1 && carve(x - 16, z) < 0.1 && carve(x, z + 16) < 0.1 && carve(x, z - 16) < 0.1
+  const buildable = (d, x, z) => spread(d, x, z) < 0.97 && !pavedAt(x, z) && carve(x, z) < 0.02 && carve(x + 16, z) < 0.1 && carve(x - 16, z) < 0.1 && carve(x, z + 16) < 0.1 && carve(x, z - 16) < 0.1
     && !MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 + 14 && Math.abs(z - m.z) < MALL_D / 2 + 14) && !SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r + 10) && !PADS.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 18)
     && !GARAGES.some(g => Math.hypot(x - g.cx, z - g.cz) < 52) && !Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 22)
     && !(Math.abs(x - PROMENADE.x) < PROMENADE.hl + 9 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 9) && !parkAt(x - 8, z) && !parkAt(x + 8, z);
   const blocked = (x, z) => carve(x, z) > 0.05 || parkAt(x - 8, z) || pavedAt(x, z) || Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r - 3) || MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 && Math.abs(z - m.z) < MALL_D / 2)
     || SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r) || (Math.abs(x - PROMENADE.x) < PROMENADE.hl + 5 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 5);
   DISTRICTS.forEach((d, n) => {
-    const plan = PLAN[d.kind]; if (!plan) return; const [gap, turn, curve] = plan, rnd = mulberry(7001 + n * 131), a = (rnd() - 0.5) * 2 * turn, ux = Math.cos(a), uz = Math.sin(a), R = Math.hypot(d.rx, d.rz);
+    const plan = d.plan || PLAN[d.kind]; if (!plan) return; const [gap, turn, curve] = plan, rnd = mulberry(7001 + n * 131), a = (rnd() - 0.5) * 2 * turn, ux = Math.cos(a), uz = Math.sin(a), R = Math.hypot(d.rx, d.rz);
     const lines = [];
     for (const [fx, fz, reach, step] of [[ux, uz, R, gap], [-uz, ux, R, gap * (curve > 10 ? 1.9 : 1.35)]]) {
       for (let o = -reach + step * (0.3 + rnd() * 0.5); o < reach; o += step * (0.9 + rnd() * 0.22)) {

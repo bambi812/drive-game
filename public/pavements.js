@@ -26,8 +26,9 @@ export function createPavements() {
     // one slab: the four corners [x, y, z] in the order the mesh uses them
     add([a, b, c, d]) { file([a, b, c]); file([b, d, c]); },
     // raise each shop floor that the pavement would otherwise cover (a front: {y, fx, fz, ry, door, w}), and where the
-    // pavement stops short of the shop, lay a slab up to the door. Returns the new slabs (four corners each)
-    level(fronts) {
+    // pavement stops short of the shop, pave from the door out to it; where there is no pavement at all the shop gets a
+    // forecourt of its own, so no door ever opens onto grass. ground(x, z) is the land. Returns the new slabs (four corners each)
+    level(fronts, ground) {
       const slabs = [];
       for (const f of fronts) {
         const s = Math.sin(f.ry), c = Math.cos(f.ry); let top = null;
@@ -38,10 +39,13 @@ export function createPavements() {
         if (top !== null && top + 0.02 > f.y) f.y = top + 0.02;
         const at = (lx, lz, y) => [f.fx + lx * c + lz * s, y, f.fz - lx * s + lz * c];
         let gap = 0, far = null;
-        for (let lz = 0.1; lz <= 4 && far === null; lz += 0.25) { const [x, , z] = at(f.door, lz, 0), y = heightAt(x, z); if (y !== null) { gap = lz; far = y; } }
-        if (far === null || gap < 0.3 || Math.abs(far - f.y) > 0.6) continue;
-        const h = f.w / 2, slab = [at(-h, gap + 0.25, far - 0.004), at(h, gap + 0.25, far - 0.004), at(-h, -0.3, f.y - 0.008), at(h, -0.3, f.y - 0.008)];
-        slabs.push(slab);
+        for (let lz = 0.1; lz <= 15 && far === null; lz += 0.25) { const [x, , z] = at(f.door, lz, 0), y = heightAt(x, z); if (y !== null && Math.abs(y - f.y) < 1.4) { gap = lz; far = y; } }
+        if (far !== null && gap < 0.3) continue;
+        const h = f.w / 2 + 0.2, out = far === null ? 5.1 : gap + 0.25, n = Math.max(1, Math.ceil(out / 1.7));
+        if (far === null) { const [x, , z] = at(f.door, out, 0); far = ground(x, z) + 0.06; }
+        // laid in short lengths, so the land never pokes up through the middle
+        const edge = k => { const t = k / n, lz = -0.3 + (out + 0.3) * t, y = f.y - 0.008 + (far - f.y + 0.004) * t; return [-h, h].map(lx => { const p = at(lx, lz, y); if (k > 0) p[1] = Math.max(y, ground(p[0], p[2]) + 0.05); return p; }); };
+        for (let k = 0; k < n; k++) slabs.push([...edge(k + 1), ...edge(k)]);
       }
       for (const q of slabs) api.add(q);
       return slabs;

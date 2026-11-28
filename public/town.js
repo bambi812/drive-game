@@ -277,8 +277,12 @@ export function buildTown(c) {
     add1('solid', B(sides ? W2 - 2 * dep : W2, pod, D2 - 2 * dep, cx, H + pod / 2, cz, STONE)); add1('solid', B(W2, pod - 4.2, D2, cx, H + (pod + 4.2) / 2, cz, STONE));
     for (const [ry, old, len, off] of [[0, w + 2, W2, D2 / 2], [PI, w + 2, W2, D2 / 2], [PI / 2, d + 2, sides ? D2 - 2 * dep : 0, W2 / 2], [-PI / 2, d + 2, sides ? D2 - 2 * dep : 0, W2 / 2]]) {
       const types = Array.from({ length: Math.max(1, Math.round(old / 10)) }, () => pick(ANY)), n = Math.max(1, Math.round(len / 10));
-      if (len) for (let i = 0; i < n; i++) bay(cx, cz, ry, -len / 2 + (i + 0.5) * len / n, off, len / n, dep, types[i % types.length], STONE);
-      else add1('glass', place(boxFaces(D2 - 3, 2.6, 0.1, [4], 1 / 16, '#bcd6e8'), cx, cz, ry, 0, 2.1, off + 0.01));
+      const street = len && W.anyRoadDist(cx + Math.sin(ry) * (off + 8), cz + Math.cos(ry) * (off + 8), 30) < 15;      // shops open onto streets only
+      if (street) for (let i = 0; i < n; i++) bay(cx, cz, ry, -len / 2 + (i + 0.5) * len / n, off, len / n, dep, types[i % types.length], STONE);
+      else {
+        if (len) add1('solid', place(B(len, 4.2, 0.3, 0, 0, 0, STONE), cx, cz, ry, 0, 2.1, off - 0.2));              // a plain wall where a shop would have faced a garden
+        add1('glass', place(boxFaces(len ? len - 2 : D2 - 3, 2.6, 0.1, [4], 1 / 16, '#bcd6e8'), cx, cz, ry, 0, 2.1, off + 0.01));
+      }
     }
     add1('solid', B(w + 3, 0.5, d + 3, cx, H + pod + 0.25, cz, '#80858e'));
     const skin = kind === 'glass' ? pick(['glass', 'glass', 'ribbon', 'ribbon']) : pick(['apt', 'brick', 'modern', 'modern', 'shutter']);
@@ -360,6 +364,7 @@ export function buildTown(c) {
     bigSign(x1 - 8 + 0.1, 12, cz, PI / 2, 26, 3.4, name, null, tone, '#ffffff'); bigSign(x0 + 8 - 0.1, 12, cz, -PI / 2, 26, 3.4, name, null, tone, '#ffffff');
     bigSign(cx, 12, z0 + 6 - 0.15, PI, 36, 3.6, name, 'FASHION · FOOD · CINEMA', tone, '#ffffff');
     for (let i = 0; i < 22; i++) add1('solid', B(R(3, 7), R(1, 2.2), R(3, 6), cx + R(-w / 2 + 6, w / 2 - 6), H + h + 1.6, cz + R(-d / 2 + 5, d / 2 - 5), pick(['#b4bac0', '#9aa1a8', '#c9ced3'])));
+    flatRect('pave', x0 - 4, z0 - 6, x1 + 4, front, 0.06, '#e9e4da');          // a paved walk all round: there are shops on every side
     // forecourt with fountain, then the car park
     flatRect('pave', x0, front, x1, front + 24, 0.07, '#e9e4da');
     add1('solid', CYL(5, 5.4, 0.8, 24, cx, H + 0.4, front + 20, '#cfc8b8')); add('water', cx, front + 20, CYL(4.5, 4.5, 0.1, 24, cx, H + 0.82, front + 20, '#ffffff')); add1('solid', CYL(0.5, 0.8, 2.4, 10, cx, H + 1.6, front + 20, '#cfc8b8')); c.solidAdd(cx, front + 20, 5.2);
@@ -852,7 +857,8 @@ export function buildTown(c) {
       for (; next < along + len; ) {
         const f = (next - along) / len, p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: a.tx + (b.tx - a.tx) * f, tz: a.tz + (b.tz - a.tz) * f };
         const d = W.districtAt(p.x, p.z, 1.12); if (!d) { next += 8; continue; }
-        next += frontage(d.kind, p, side) || 2.5;
+        const outer = d.box && W.spread(d, p.x, p.z) > 0.78;
+        next += outer ? (frontage('suburb', p, side) || 2.5) + R(6, 26) : frontage(d.kind, p, side) || 2.5;
       }
       along += len;
     }
@@ -862,10 +868,10 @@ export function buildTown(c) {
   // the middle of the blocks: nothing there faces a street, so it is yards, gardens and car parks (towers and port sheds may stand there)
   const BACK = { downtown: 34, business: 46, casino: 44, port: 34, campus: 40, shopping: 17, food: 17, oldtown: 16, villas: 18, resort: 13, ski: 12, village: 14, town: 13, suburb: 12, desert: 15 };
   for (const d of W.DISTRICTS) {
-    const step = BACK[d.kind]; if (!step) continue;
+    const step = d.box ? 21 : BACK[d.kind]; if (!step) continue;
     const kinds = d.kind === 'desert' || d.kind === 'casino' || d.kind === 'resort' || d.kind === 'villas' ? I.palm : d.kind === 'ski' ? I.pine : I.tree;
     for (let x = d.x - d.rx; x <= d.x + d.rx; x += step) for (let z = d.z - d.rz; z <= d.z + d.rz; z += step) {
-      if (((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 > 1) continue;
+      if (W.spread(d, x, z) > 1 || (d.box && W.districtAt(x, z) !== d)) continue;
       const px = x + R(-step * 0.35, step * 0.35), pz = z + R(-step * 0.35, step * 0.35), roll = rnd(); if (taken(px, pz) || W.carve(px, pz) > 0.1) continue;
       if (W.parkAt(px, pz)) continue;     // no car parks or yards inside the big park
       if (d.kind === 'downtown' && roll < 0.6) { if (tallOne(px, pz, snap4(R(18, 24)), Math.round(R(8, 34)), rnd() < 0.7 ? 'glass' : 'apt')) continue; }
@@ -939,6 +945,7 @@ export function buildTown(c) {
     pits(x, z, ry) { if (!claim(x, z, 30, 12, ry, 2.2)) return false; solidAt(x, z, box(x, z, ry, 28, 5, 9, 0, 2.5, 0, '#e9ecef'), box(x, z, ry, 29, 0.8, 10, 0, 5.3, 0, '#d6322c')); for (let lx = -11; lx <= 11; lx += 5.5) solidAt(x, z, box(x, z, ry, 4.4, 3.4, 0.2, lx, 1.7, 4.55, '#2f3338')); solidRect(x, z, 28, 9, ry); return true; },
     floodlight(x, z, ry) { if (!claim(x, z, 4, 4, ry, 3)) return false; solidAt(x, z, B(0.6, 22, 0.6, x, H + 11, z, '#9aa0a8'), box(x, z, ry, 5, 2.4, 0.8, 0, 22.5, 0, '#fff6c4')); c.solidAdd(x, z, 0.5); return true; },
   };
+  const FRINGE = ['house', 'house', 'house', 'barn', 'house', 'picnic', 'house', 'tank'];
   const MIX = {
     desert: ['mesa', 'billboard', 'mesa', 'diner', 'tank', 'mesa', 'motel', 'billboard'],
     track: ['grandstand', 'floodlight', 'billboard', 'pits', 'grandstand', 'billboard'],
@@ -951,11 +958,12 @@ export function buildTown(c) {
     let next = 30, along = 0, prev = null, side = 1;
     for (const p of road) {
       if (prev) along += Math.hypot(p.x - prev.x, p.z - prev.z); prev = p; if (along < next) continue; next = along + 8;
-      if (W.inCity(p.x, p.z, 1.04) || W.districtAt(p.x, p.z, 1.12) || W.carve(p.x, p.z) > 0.2) continue;
-      const mix = MIX[W.zoneAt(p.x, p.z)] || MIX.valley; side = -side;
+      const fringe = W.inCity(p.x, p.z, 1.3);
+      if (W.districtAt(p.x, p.z, fringe ? 1.01 : 1.12) || W.carve(p.x, p.z) > 0.2) continue;
+      const mix = fringe ? FRINGE : MIX[W.zoneAt(p.x, p.z)] || MIX.valley; side = -side;
       const name = pick(mix), off = name === 'billboard' ? 12 : name === 'floodlight' ? 11 : 22, x = p.x - p.tz * side * off, z = p.z + p.tx * side * off;
       const ry = name === 'billboard' ? Math.atan2(-p.tx, -p.tz) - side * 0.35 : Math.atan2(p.tz * side, -p.tx * side);
-      if (ROADSIDE[name](x, z, ry)) { next = along + R(45, 75); if (!['billboard', 'floodlight', 'mesa', 'bales'].includes(name)) driveway([p.x - p.tz * side * 5, p.z + p.tx * side * 5], [p.x - p.tz * side * (off - 4), p.z + p.tx * side * (off - 4)], 3.6); }
+      if (ROADSIDE[name](x, z, ry)) { next = along + (fringe ? R(4, 18) : R(45, 75)); if (!['billboard', 'floodlight', 'mesa', 'bales'].includes(name)) driveway([p.x - p.tz * side * 5, p.z + p.tx * side * 5], [p.x - p.tz * side * (off - 4), p.z + p.tx * side * (off - 4)], 3.6); }
     }
   }
   W.SIDE_ROADS.forEach((road, i) => {                    // tyre walls round the race track
@@ -966,9 +974,9 @@ export function buildTown(c) {
   });
   // ---- what is left open in town is green on purpose: the big park between the food quarter and the shops, groves elsewhere
   greenPark(W.RIVERSIDE.x, W.RIVERSIDE.z, W.RIVERSIDE.rx, W.RIVERSIDE.rz, { name: W.RIVERSIDE.name, area: W.parkAt });
-  for (let x = -1180; x < 1120; x += 17) for (let z = -800; z < 1000; z += 17) {
-    const px = x + R(-6, 6), pz = z + R(-6, 6);
-    if (!W.inCity(px, pz) || W.districtAt(px, pz) || W.parkAt(px, pz) || W.fbm(px / 75, pz / 75) < 0.52) continue;
+  for (let x = -1520; x < 1460; x += 14) for (let z = -1070; z < 1270; z += 14) {
+    const px = x + R(-5, 5), pz = z + R(-5, 5);
+    if (!W.inCity(px, pz, 1.3) || W.districtAt(px, pz) || W.parkAt(px, pz) || W.fbm(px / 75, pz / 75) < (W.inCity(px, pz) ? 0.52 : 0.47)) continue;
     if (taken(px, pz) || W.anyRoadDist(px, pz, 18) < 12 || W.carve(px, pz) > 0.1 || W.terrainH(px, pz) < 1.8 || W.pavedAt(px, pz)) continue;
     H = W.terrainH(px, pz); tree(px, pz, R(0.55, 0.9)); }
 

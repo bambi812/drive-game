@@ -392,7 +392,7 @@ function carsForPeople(c) {
 }
 const streetLife = buildStreets({ scene, merge, paint, instances, canvasTex, stdV, solidAdd, runs: KERBS, busStops: localTraffic.busStops, extra: town.driveCars, keep: [...town.civic.map(p => ({ x: p.x, z: p.z, r: 45 })), ...W.GARAGES.map(g => ({ x: g.zx, z: g.zz, r: 30 }))] });
 const promenade = buildPromenade({ scene, merge, paint, canvasTex, instances, trees: FOL, solidAdd, solidBox });
-{ const slabs = pavements.level(town.fronts), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
+{ const slabs = pavements.level(town.fronts, terrainH), pos = [], uv = [], idx = [];          /* shop floors level with the pavement, and a slab up to each door */
   for (const q of slabs) { const o = pos.length / 3; for (const [x, y, z] of q) { pos.push(x, y, z); uv.push(x / 2.4, z / 2.4); } idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, pavements.material); m.receiveShadow = true; scene.add(m); }
 buildFrontage({ merge, paint, instances, stdV, solidAdd, fronts: town.fronts });
