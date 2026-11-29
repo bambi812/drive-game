@@ -3,6 +3,7 @@
 // Geometry is merged per 400 m cell (few draw calls, hidden when off screen); repeated small things are instanced.
 import * as THREE from 'three';
 import { buildFamilyPark } from './familypark.js';
+import { buildRiverwalk } from './riverwalk.js';
 import { containerGeometry, containerFarGeometry, containerLines, BOX_H } from './containers.js';
 import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
@@ -1137,6 +1138,8 @@ export function buildTown(c) {
   // ---- what is left open in town is green on purpose: the big park between the food quarter and the shops, groves elsewhere
   const family = buildFamilyPark({ W, add, paint, B, CYL, blob, drapeGrid, tree, bigSign, R, pick, rnd, setH: h => { H = h; }, solidAdd: c.solidAdd, solidBox: c.solidBox,
     bench: (x, z, ry) => { H = W.terrainH(x, z); prop(I.bench, x, z, ry, 0.8); }, bin: (x, z) => { H = W.terrainH(x, z); prop(I.bin, x, z, 0, 0.3); } });
+  family.walks.push(...buildRiverwalk({ W, add, paint, CYL, drapeGrid, blob, tree, taken, R, pick, rnd, setH: h => { H = h; }, solidAdd: c.solidAdd,
+    bench: (x, z, ry) => { H = W.terrainH(x, z); prop(I.bench, x, z, ry, 0.8); }, bin: (x, z) => { H = W.terrainH(x, z); prop(I.bin, x, z, 0, 0.3); } }).walks);
   for (let x = -1520; x < 1460; x += 14) for (let z = -1070; z < 1270; z += 14) {
     const px = x + R(-5, 5), pz = z + R(-5, 5);
     if (!W.inCity(px, pz, 1.3) || W.districtAt(px, pz) || W.parkAt(px, pz) || W.fbm(px / 75, pz / 75) < (W.inCity(px, pz) ? 0.52 : 0.47)) continue;

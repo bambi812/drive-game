@@ -59,11 +59,12 @@ export function buildStreets({ pavements, scene, merge, paint, instances, canvas
     const shoppy = SHOPPY.has(district.kind), heading = p => Math.atan2(p.tx * side, p.tz * side);            // the way traffic goes on this side
     const place = (list, d, lat, turn = 0, r = 0) => { const p = sample(d), [x, y, z] = at(p, lat, 0.11); list.push({ x, y, z, ry: heading(p) + turn }); if (r) solidAdd(x, z, r); };
     // parked cars, nose along the traffic, clear of junctions, lights and ways in
-    if (run.park) for (let d = 13; d < len - 13; d += 6.4) {
-      if (rnd() > (shoppy ? 0.62 : 0.2)) continue;
+    // never two cars nose to tail: each has the room to be driven out by its owner (citizens.js)
+    if (run.park) for (let d = 13, last = -99; d < len - 13; d += 6.4) {
+      if (d - last < 12 || rnd() > (shoppy ? 0.8 : 0.22)) continue;
       const m = model(), p = sample(d), [x, y, z] = at(p, half - 0.1 - TRAFFIC_MODELS[m].wid / 2, 0.02);
       if (SIGNALS.some(g => Math.hypot(g.x - x, g.z - z) < 24) || keep.some(k => Math.hypot(k.x - x, k.z - z) < k.r) || W.anyRoadDist(x, z, 8) < half - 1.2) continue;
-      bays.push(park(x, y, z, heading(p) + (rnd() - 0.5) * 0.03, m));
+      last = d; bays.push(park(x, y, z, heading(p) + (rnd() - 0.5) * 0.03, m));
       if (shoppy) place(L.meter, d + 2.9 * side, half + 0.65, 0, 0.12);
     }
     // parking bays marked out along the blue and white kerb

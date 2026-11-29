@@ -31,6 +31,18 @@ check(first && Math.hypot(first.x - bay.x, first.z - bay.z) < 1.5, 'pulls out fr
 check(last && Math.hypot(last.x - bay.x, last.z - bay.z) < 1.5, 'parks in its own bay again');
 check(jump < 2.5, `never jumps (largest step ${jump.toFixed(2)} m)`);
 check(!bay.gone && clockOf(c, end) >= c.lap, 'back in the bay at the end');
+// a long stretch of one busy neighbourhood: citizens' cars never drive through other cars
+let through = 0, most = 0;
+for (let t = 5000; t < 5600; t += 0.1) {
+  const cars = [], out = new Map();
+  traffic.update(t, 0.1, { x: bay.x, z: bay.z }, { x: 1e6, z: 1e6 }, 170, 0.6, (car, q) => cars.push({ car, x: q.x, z: q.z, fx: q.fx, fz: q.fz }), null, []);
+  for (const a of cars) { if (!a.car.home) continue;
+    const l = traffic.lanes.find(v => v.citizens?.includes(a.car)); out.set(l, (out.get(l) || 0) + 1);
+    for (const b of cars) { if (a === b) continue; const dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(dx * a.fx + dz * a.fz) < 3 && Math.abs(dx * -a.fz + dz * a.fx) < 1.2 && a.fx * b.fx + a.fz * b.fz > 0.8) through++; } }
+  most = Math.max(most, ...out.values());
+}
+check(most <= 2, `one car of a street out at a time (most seen: ${most})`);
+check(through < 60, `citizens' cars keep their distance (overlapping car-frames: ${through})`);
 traffic.rest(); ownerAt(p, c.dep - 5, o);
 check(o.hide && !bay.gone, 'with traffic off, everyone is home');
 process.exit(failed ? 1 : 0);

@@ -1,11 +1,9 @@
 // citizens.js - every car parked at a kerb belongs to someone. Its owner comes out of a door, walks to it, gets in and
-// drives off; after a lap of the street they park in the same bay again, get out and walk back indoors. A car boxed in by
-// others stays put, since it could not pull out without driving through them. Pure math (no THREE):
+// drives off; after a lap of the street they park in the same bay again, get out and walk back indoors. One car of a
+// street is out at a time, in a place in the traffic of its own. Pure math (no THREE):
 // it all follows the shared clock, so every player sees the same people leave and come home.
 import { place, timeAt, clockOf } from './local-traffic.js';
-import { CYCLE } from './signals.js';
 
-const AWAY_AT_ONCE = 2.5;                    // cars of one street that are out on a drive at any moment, about
 const ROOM = 12;                             // metres to the next parked car, ahead and behind
 const CELL = 16, key = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL);
 
@@ -43,11 +41,18 @@ function walkHome(bay, doors, wall, rnd) {
     const dx = d.x - bay.x, dz = d.z - bay.z, lon = dx * fx + dz * fz, lat = dx * rx + dz * rz;
     if (lat > kerb && lat < 11 && Math.abs(lon) < 32 && d.nx * rx + d.nz * rz < -0.8 && (!door || Math.abs(lon) < Math.abs(door.lon))) door = { lon, lat };
   }
-  if (door) return [at(0, bay.hw + 0.35), at(0, kerb), at(door.lon, kerb), at(door.lon, door.lat)];
-  // no shop door close by: along the pavement a little way, then in towards the houses as far as there is room
-  const lon = (rnd() < 0.5 ? -1 : 1) * (5 + rnd() * 12); let lat = kerb;
-  while (lat < kerb + 6) { const p = at(lon, lat + 0.5); if (wall(p.x, p.z, y)) break; lat += 0.5; }
-  return [at(0, bay.hw + 0.35), at(0, kerb), at(lon, kerb), at(lon, lat)];
+  const way = (lon, lat) => [at(0, bay.hw + 0.35), at(0, kerb), at(lon, kerb), at(lon, lat)];
+  // nothing bigger than a meter or a hydrant in the way
+  const clear = path => path.every((b, i) => { if (i < 2) return true; const a = path[i - 1], l = Math.hypot(b.x - a.x, b.z - a.z); for (let m = 0; m < l - 0.7; m += 0.4) if (wall(a.x + (b.x - a.x) * m / l, a.z + (b.z - a.z) * m / l, y, 0.35)) return false; return true; });
+  if (door && clear(way(door.lon, door.lat))) return way(door.lon, door.lat);
+  // no shop door to be had: along the pavement a little way, then in towards the houses as far as there is room
+  let path;
+  for (let tries = 0; tries < 6; tries++) {
+    const lon = (rnd() < 0.5 ? -1 : 1) * (4 + rnd() * 12); let lat = kerb;
+    while (lat < kerb + 6) { const p = at(lon, lat + 0.5); if (wall(p.x, p.z, y, 0.35)) break; lat += 0.5; }
+    path = way(lon, lat); if (clear(path)) break;
+  }
+  return path;
 }
 
 // lanes: from local-traffic; bays: the kerbside cars; fronts: shop fronts with doors; wall(x, z, y): something solid there;
@@ -59,12 +64,15 @@ export function createCitizens({ lanes, bays, fronts = [], wall = () => false, a
   const perLane = new Map(); for (const m of match(lanes, bays)) { let l = perLane.get(m.lane); if (!l) perLane.set(m.lane, l = []); l.push(m); }
   const owners = []; let id = 200000;
   for (const [lane, list] of perLane) {
-    // each car sits through `rest` laps of the street and is out for one
-    const rest = Math.max(2, Math.ceil(list.length / AWAY_AT_ONCE)), turns = list.map((_, i) => i % (rest + 1));
-    for (let i = turns.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [turns[i], turns[j]] = [turns[j], turns[i]]; }
-    lane.citizens = list.map((m, i) => {
-      const bay = m.bay, tb = timeAt(lane.T, m.qb), lap = lane.T.total;
-      const c = { home: bay, qb: m.qb, off: m.lat, tb, lap, every: (rest + 1) * lap, dep: lane.start + turns[i] * lap + (stopsAt(lane) ? 0 : rnd() * CYCLE) + tb, lag: 0, sw: 0, held: -1, aside: 0, id: id++, color: bay.color, idle: true, setAway: v => away(bay, v) };
+    // The street's citizens share one place in its traffic, taken from a car that drove there (a lone one if there is
+    // one), and go out in turn, in the order of their bays along the lap: so no two are ever at the same spot
+    const leaders = lane.cars.filter(c => !c.lead), slot = leaders.find(c => !lane.cars.some(f => f.lead === c)) || leaders[0];
+    if (!slot) continue;
+    lane.cars = lane.cars.filter(c => c !== slot && c.lead !== slot);
+    const lap = lane.T.total, turns = list.map(m => ({ ...m, tb: timeAt(lane.T, m.qb) })).sort((a, b) => a.tb - b.tb);
+    lane.citizens = turns.map((m, i) => {
+      const bay = m.bay;
+      const c = { home: bay, qb: m.qb, off: m.lat, tb: m.tb, lap, every: (turns.length + 1) * lap, dep: slot.o + i * lap + m.tb, lag: 0, sw: 0, held: -1, aside: 0, id: id++, color: bay.color, idle: true, setAway: v => away(bay, v) };
       const path = walkHome(bay, doors, wall, rnd), s = [0]; for (let k = 1; k < path.length; k++) s.push(s[k - 1] + Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z));
       owners.push({ owner: c, path, s, v: 1.15 + rnd() * 0.35, look: (rnd() * 1000) | 0, height: 0.93 + rnd() * 0.12, phase: rnd() * 6.28, mx: bay.x, mz: bay.z });
       return c;
@@ -72,7 +80,6 @@ export function createCitizens({ lanes, bays, fronts = [], wall = () => false, a
   }
   return { owners };
 }
-const stopsAt = lane => lane.stops.length > 0;          // with lights a car may only be a whole number of laps out of step
 
 // where an owner is at shared time t; o.hide while they are indoors or in the car
 export function ownerAt(p, t, o) {

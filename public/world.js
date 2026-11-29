@@ -81,7 +81,7 @@ export const ROUNDABOUTS = {
 };
 // where the city streets run: avenues north-south (x) and boulevards east-west (z); the side streets halfway between them
 const CITY_STREETS = { x: [-900, -640, -370, -120, 140, 420, 690, 930], z: [-690, -510, -335, -145, 515, 760], box: { x0: -1190, x1: 1110, z0: -800, z1: 1090 } };
-export const SPAWN = { x: 2.5, z: 575, yaw: Math.PI };                      // on Bridge Street, facing downtown across the river
+export const SPAWN = { x: 1.8, z: 575, yaw: Math.PI };                      // on Bridge Street, facing downtown across the river
 // [name, kind, closed, points]; 'o:name' = the road starts / ends on that roundabout
 const L = (name, kind, ...pts) => ({ name, kind, pts });
 const SIDE_DEF = [

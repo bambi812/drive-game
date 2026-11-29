@@ -392,7 +392,7 @@ townTaken = town.taken; addPlaces(town.civic);
 const signals = buildSignals({ scene, merge, paint, instances, stdV, solidAdd });
 const localTraffic = createLocalTraffic();     /* before the people and the streets: they need the bus stops */
 const people = createPedestrians([...WALKS, ...town.park.walks], localTraffic.busStops, town.park.stands);
-const wallAt = (x, z, y) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; };
+const wallAt = (x, z, y, over = 0) => { const ci = Math.floor(x / 16), cj = Math.floor(z / 16); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of solids.get(sKey(i, j)) || []) if (s.hw ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : s.r > over && Math.hypot(x - s.x, z - s.z) < s.r) return true; return false; };
 const pedestrians = createPedestrianView({ scene, merge, paint, material: stdV, peds: people,
   ground: (x, z) => pavements.heightAt(x, z) ?? probeGround(x, z).y,
   wall: wallAt });
