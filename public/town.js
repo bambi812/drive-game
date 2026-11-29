@@ -128,6 +128,9 @@ export function buildTown(c) {
     neon: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   };
   mats.fine = mats.solid;     // small details: no shadows, and only drawn from close by
+  const STORES = ['BAY CARGO', 'NORTHPIER STORAGE', 'SALT QUAY LOGISTICS', 'ANCHOR MARINE SUPPLY', 'DOCKSIDE COLD STORE', 'TIDEWAY FREIGHT'];
+  STORES.forEach((name, k) => { const tex = canvasTex(1024, 116, (g, w, h) => { g.fillStyle = '#f1f1ec'; g.fillRect(0, 0, w, h); g.strokeStyle = '#233447'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#233447'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${h * 0.62}px sans-serif`; g.fillText(name, w / 2, h * 0.53, w - 50); }, false);
+    mats['store' + k] = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x555555, roughness: 0.5 }); });
   const CAST = { fine: false, shop: false, apt: true, glass: true, brick: true, modern: true, shutter: true, stone: true, ribbon: true, solid: true, vsign: false, pave: false, lot: false, lawn: false, flat: false, drive: false, path: false, neon: false };
   for (const [name, tex, k, wall] of [['apt', aptTex, 2.6, 0.8], ['brick', brickTex, 3, 0.9], ['modern', modernTex, 2, 0.55], ['shutter', shutterTex, 2.8, 0.9], ['stone', stoneTex, 3, 0.85], ['ribbon', ribbonTex, 2, 0.5], ['glass', glassTex, 1.2]]) { relief(mats[name], tex, k, wall); if (name !== 'glass') weather(mats[name]); }
   relief(mats.pave, paveTex, 3); mats.path.normalMap = mats.pave.normalMap; relief(mats.lawn, lawnTex, 2.2); relief(mats.lot, lotTex, 2.5); mats.drive.normalMap = mats.lot.normalMap;
@@ -933,11 +936,43 @@ export function buildTown(c) {
     return true;
   }
   const CONT = [0x9c4a3c, 0x3d5878, 0x4a6a50, 0xa8843c, 0x7d8288, 0x8a5a40, 0xb9bcc0];     // weathered steel, not toy colours
+  // a port warehouse: ribbed metal on a concrete base under a low pitched roof; the road side has the doors
+  let stores = 0;
   function warehouse(cx, cz, ry) {
     if (!claim(cx, cz, 30, 20, ry, 2.4, 10)) return false;
-    const a1 = (mat, g) => add(mat, cx, cz, g), col = pick(['#b4bac0', '#a8896a', '#8fa0b0', '#c9c2b4', '#9a6a52']);
-    a1('solid', place(B(28, 8, 18, 0, 0, 0, col), cx, cz, ry, 0, 4, 0)); a1('solid', place(CYL(9.4, 9.4, 28, 3, 0, 0, 0, '#5a6068').rotateZ(PI / 2).rotateX(PI), cx, cz, ry, 0, 9.4, 0).scale(1, 1, 1));
-    for (const lx of [-8, 0, 8]) a1('solid', place(B(5, 5, 0.2, 0, 0, 0, '#3a3f46'), cx, cz, ry, lx, 2.5, 9.05)); solidRect(cx, cz, 28, 18, ry); return true;
+    const [wall, trim, roof] = pick([['#b9bfc3', '#3f6188', '#7d858c'], ['#c9bda6', '#7d4a35', '#8a8780'], ['#9fb0b8', '#e4e6e4', '#6d767e'], ['#d6d3ca', '#4f7058', '#8c9197'], ['#a4705a', '#d9d2c2', '#75787c']]);
+    const W2 = 14, D2 = 9, EAVE = 7, RISE = 1.9, slope = Math.atan(RISE / D2), run = Math.hypot(D2 + 0.45, (D2 + 0.45) * RISE / D2);
+    const part = (w, h, d, x, y, z, col, mat = 'solid') => add(mat, cx, cz, place(B(w, h, d, 0, 0, 0, col), cx, cz, ry, x, y, z));
+    part(W2 * 2, EAVE, D2 * 2, 0, EAVE / 2, 0, wall);
+    part(W2 * 2 + 0.16, 1.1, D2 * 2 + 0.16, 0, 0.55, 0, '#8f908c');                                   // concrete base
+    for (let x = -W2 + 0.7; x < W2; x += 1.4) for (const z of [-D2 - 0.04, D2 + 0.04]) part(0.12, EAVE - 1.1, 0.1, x, 1.1 + (EAVE - 1.1) / 2, z, wall, 'fine');   // the ribs of the sheeting
+    for (let z = -D2 + 0.7; z < D2; z += 1.4) for (const x of [-W2 - 0.04, W2 + 0.04]) part(0.1, EAVE - 1.1, 0.12, x, 1.1 + (EAVE - 1.1) / 2, z, wall, 'fine');
+    // gable ends: a flat triangle over each side wall
+    for (const x of [-W2 + 0.1, W2 - 0.1]) add('solid', cx, cz, place(CYL(1, 1, 0.2, 3, 0, 0, 0, wall).rotateZ(PI / 2).rotateX(-PI / 2).scale(1, RISE / 1.5, D2 / 0.866), cx, cz, ry, x, EAVE + RISE / 3, 0));
+    for (const side of [1, -1]) {
+      const z = side * (D2 + 0.45) / 2, y = EAVE + RISE - Math.abs(z) * RISE / D2 + 0.09, tilt = g => place(g.rotateX(side * slope), cx, cz, ry, 0, y, z);
+      add('solid', cx, cz, tilt(B(W2 * 2 + 0.9, 0.14, run, 0, 0, 0, roof)));
+      for (let x = -W2; x <= W2 + 0.1; x += 2) add('fine', cx, cz, place(B(0.1, 0.09, run, 0, 0, 0, '#5d646b').rotateX(side * slope), cx, cz, ry, x, y + 0.11, z));
+      for (const x of [-8, 0, 8]) add('fine', cx, cz, place(B(1.5, 0.05, run * 0.5, 0, 0, 0, '#cfdde2').rotateX(side * slope), cx, cz, ry, x + 1, y + 0.14, z));   // skylights
+      part(W2 * 2 + 0.9, 0.18, 0.2, 0, EAVE + 0.02, side * (D2 + 0.45), trim);                       // gutter
+      for (const x of [-W2 + 0.25, W2 - 0.25]) part(0.14, EAVE, 0.14, x, EAVE / 2, side * (D2 + 0.14), '#5d646b', 'fine');
+    }
+    part(W2 * 2 + 0.9, 0.16, 0.5, 0, EAVE + RISE + 0.2, 0, '#5d646b');                                 // ridge cap
+    for (const x of [-6, 6]) part(1, 0.7, 1, x, EAVE + RISE + 0.5, 0, '#9aa1a7');                      // vents
+    // the road side: roller doors in frames with their slats, a canopy over them, a door for people
+    for (const x of [-8.4, -1.6, 5.2]) {
+      part(4.6, 4.5, 0.12, x, 2.25, D2 + 0.08, '#7b848c');
+      for (let y = 0.35; y < 4.4; y += 0.36) part(4.6, 0.05, 0.06, x, y, D2 + 0.16, '#4f575f', 'fine');
+      for (const dx of [-2.45, 2.45]) { part(0.3, 4.8, 0.3, x + dx, 2.4, D2 + 0.12, trim); part(0.22, 1, 0.22, x + dx, 0.5, D2 + 0.55, '#d9b428', 'fine'); }
+      part(5.2, 0.3, 0.3, x, 4.65, D2 + 0.12, trim);
+    }
+    part(20.4, 0.14, 1.5, -1.6, 5.05, D2 + 0.75, trim);
+    part(1.3, 2.4, 0.14, 11, 1.2, D2 + 0.09, trim); part(1.9, 0.1, 0.8, 11, 2.7, D2 + 0.4, '#5d646b');
+    for (const x of [9.6, 12.4]) part(1.2, 1, 0.1, x, 4, D2 + 0.08, '#2c4256');
+    for (const x of [-W2 - 0.1, W2 + 0.1]) { for (const z of [-5, 0, 5]) { part(0.1, 0.9, 2.4, x, 5.6, z, '#2c4256'); part(0.16, 0.08, 2.5, x, 5.1, z, '#d9dcda', 'fine'); } part(0.12, 2.3, 1.2, x, 1.15, -6.5, trim); }
+    for (let x = -11.5; x <= 11.5; x += 4.6) { part(2.4, 0.8, 0.1, x, 5.95, -D2 - 0.08, '#2c4256'); part(2.5, 0.08, 0.16, x, 5.5, -D2 - 0.1, '#d9dcda', 'fine'); }
+    add('store' + (stores++ % STORES.length), cx, cz, place(new THREE.PlaneGeometry(11, 1.25), cx, cz, ry, -1.6, 6.05, D2 + 0.14));
+    solidRect(cx, cz, 28, 18, ry); return true;
   }
   function containers(cx, cz) {
     if (!claim(cx, cz, 22, 18, 0, 2, 10)) return false;
