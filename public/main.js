@@ -55,6 +55,7 @@ const { ROAD, BOUNDS, NX, NZ, CELL, TERRAIN, sstep, terrainH, roadAt, roadQuery 
 
 // ---------------------------------------------------------------- renderer / scene
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = false;        // asking the driver after every shader stalls the loading
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -932,7 +933,7 @@ const trafTypes = makeTrafficTypes(merge).map(t => {
   for (const m of [body, lights]) { m.frustumCulled = false; m.count = 0; scene.add(m); } body.castShadow = true; return { body, lights, n: 0 }; });
 const trafCol = new THREE.Color();   // traffic is always on: the server simulates 48 cars for everyone
 let clockSkew = null;          // server clock minus performance.now(), so everyone sees the same cars
-const realTraffic = createRealTraffic({ scene, loader, envTex });   // near traffic: real everyday car models (traffic-real.js)
+const realTraffic = createRealTraffic({ scene, loader, envTex, renderer, camera });   // near traffic: real everyday car models (traffic-real.js)
 
 // gates for speed traps and drift zones (posts + beam + banner across the road)
 const farHidden = [];   // gates and garages: only drawn when near enough to see
@@ -1436,7 +1437,7 @@ function frame() {
   fpsAvg += (1 / Math.max(dt, 1e-3) - fpsAvg) * 0.05; if (mode === 'drive') { fxLines.draw(settings.quality === 'low' || !settings.speedLines ? 0 : Math.min(1, Math.max(0, (c.kmh - 160) / 140))); updateVoices(c, dt, t); rumble(c, navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null, performance.now()); } dbg.update(performance.now());
   if (settings.showFps && (frameNo = (frameNo + 1) % 20) === 0) setText('fps', Math.round(fpsAvg) + ' FPS');
   if (canDraw()) renderer.render(scene, camera);
-  if (ld && (player.body.userData.rig || performance.now() - bootAt > 20000)) { ld.remove(); ld = null; }
+  if (ld && (player.body.userData.rig || performance.now() - bootAt > 20000)) { ld.remove(); ld = null; if (settings.traffic) realTraffic.preload(); }
 }
 let ld = $('load'); const bootAt = performance.now();
 frame();

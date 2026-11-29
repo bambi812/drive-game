@@ -2,6 +2,7 @@
 // the attractions. Buildings stand along the roads of each district; a lot is only used if no road, water or other building is there.
 // Geometry is merged per 400 m cell (few draw calls, hidden when off screen); repeated small things are instanced.
 import * as THREE from 'three';
+import { containerGeometry, containerFarGeometry, containerLines, BOX_H } from './containers.js';
 import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
 import { villaGeo } from './scenery.js';
@@ -935,7 +936,7 @@ export function buildTown(c) {
     if (neon < 14) { const name = NEON[neon % NEON.length]; neon++; for (const s of [-1, 1]) bigSign(cx + s * (w / 2 + 1.6), 12, cz, s * PI / 2, w + 2, 4.4, name, null, '#160a24', col); }
     return true;
   }
-  const CONT = [0x9c4a3c, 0x3d5878, 0x4a6a50, 0xa8843c, 0x7d8288, 0x8a5a40, 0xb9bcc0];     // weathered steel, not toy colours
+  const LINES = 7;                                   // how many shipping lines' containers there are (containers.js)
   // a port warehouse: ribbed metal on a concrete base under a low pitched roof; the road side has the doors
   let stores = 0;
   function warehouse(cx, cz, ry) {
@@ -976,7 +977,10 @@ export function buildTown(c) {
   }
   function containers(cx, cz) {
     if (!claim(cx, cz, 22, 18, 0, 2, 10)) return false;
-    for (let k = 0; k < 4; k++) { const z = cz - 6 + k * 4.2, n = 1 + ((rnd() * 3) | 0); for (let h = 0; h < n; h++) for (const dx of [-5.2, 5.2]) if (rnd() < 0.85 || h === 0) I.box.push({ x: cx + dx, y: H + 1.35 + h * 2.7, z, ry: 0, c: pick(CONT) }); }
+    // five rows of two, stacked one to three high; a stack leans a hand's width and a box may be turned doors-about
+    for (let k = 0; k < 4; k++) { const n = 1 + ((rnd() * 3) | 0); for (let i = 0; i < n * 2; i++) if (rnd() < 0.85 || i < 2) rnd(); }   // the town's dice are rolled as before, so the rest of it stays where it was
+    let s = Math.abs(Math.round(cx * 31 + cz * 17)) % 2147483646 + 1; const roll = () => (s = (s * 16807) % 2147483647) / 2147483647; roll(); roll();
+    for (let k = 0; k < 5; k++) { const z = cz + (k - 2) * 3.1, n = 1 + ((roll() * 3) | 0); for (const dx of [-5.15, 5.15]) for (let h = 0; h < n; h++) { if (h && roll() > 0.82) break; I.box.push({ x: cx + dx + (h ? (roll() - 0.5) * 0.22 : 0), y: H + 0.05 + BOX_H / 2 + h * BOX_H, z, ry: roll() < 0.5 ? 0 : PI, line: (roll() * LINES) | 0 }); } }
     solidRect(cx, cz, 21, 16, 0); return true;
   }
   function crane(cx, cz) {
@@ -1160,7 +1164,8 @@ export function buildTown(c) {
         f.show = () => { for (let v = 0; v < 18; v++) pos.array[a + v] = full[a + v]; pos.needsUpdate = true; }; });
     } }
   instances(G([face(2.15, 0.1, 0.18, '#ded9cd').translate(0, 0.7, 0.02), face(2.15, 0.14, 0.1, '#ded9cd').translate(0, 2.68, -0.02)]), stdV, I.sill, { cast: false, lod: 'small' });
-  instances(new THREE.BoxGeometry(10, 2.6, 3.9), new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.3 }), I.box, { cast: true, receive: true });
+  { const geo = containerGeometry(), far = containerFarGeometry();
+    containerLines().forEach((mat, k) => { const list = I.box.filter(b => b.line === k); instances(geo, mat, list, { cast: true, receive: true, lod: 'near', cell: 170 }); instances(far, mat, list, { cast: false, receive: true, lod: 'far', cell: 170 }); }); }
   const carGeo = (() => {                                                    // parked car: white paint takes the instance colour
     const cab = new THREE.BoxGeometry(1.66, 0.56, 2.45), p = cab.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setZ(i, p.getZ(i) * 0.62 - 0.12); p.setX(i, p.getX(i) * 0.88); }
     cab.computeVertexNormals();

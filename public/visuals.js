@@ -8,10 +8,14 @@ function tileNoise(size, cells, octaves, seed) {
   const out = new Float32Array(size * size); let amp = 1, tot = 0;
   for (let o = 0; o < octaves; o++) {
     const n = cells << o, lat = new Float32Array(n * n); for (let i = 0; i < lat.length; i++) lat[i] = rnd();
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const fx = x / size * n, fy = y / size * n, ix = Math.floor(fx), iy = Math.floor(fy), ux = fx - ix, uy = fy - iy, sx = ux * ux * (3 - 2 * ux), sy = uy * uy * (3 - 2 * uy);
-      const a = lat[(iy % n) * n + (ix % n)], b = lat[(iy % n) * n + ((ix + 1) % n)], c = lat[((iy + 1) % n) * n + (ix % n)], d = lat[((iy + 1) % n) * n + ((ix + 1) % n)];
-      out[y * size + x] += amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
+    const x0 = new Int32Array(size), x1 = new Int32Array(size), wx = new Float32Array(size);
+    for (let x = 0; x < size; x++) { const fx = x / size * n, ix = Math.floor(fx), u = fx - ix; x0[x] = ix % n; x1[x] = (ix + 1) % n; wx[x] = u * u * (3 - 2 * u); }
+    for (let y = 0, i = 0; y < size; y++) {
+      const fy = y / size * n, iy = Math.floor(fy), uy = fy - iy, sy = uy * uy * (3 - 2 * uy), r0 = (iy % n) * n, r1 = ((iy + 1) % n) * n;
+      for (let x = 0; x < size; x++, i++) {
+        const a = lat[r0 + x0[x]], top = a + (lat[r0 + x1[x]] - a) * wx[x], c = lat[r1 + x0[x]], low = c + (lat[r1 + x1[x]] - c) * wx[x];
+        out[i] += amp * (top + (low - top) * sy);
+      }
     }
     tot += amp; amp *= 0.5;
   }
@@ -38,10 +42,13 @@ function paintedTex(size, base, count, mark) {
 // relief from a picture: what is darker lies deeper (mortar joints, window recesses, gaps between stones)
 function dataTex(w, h, data) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
 function normalsOf(w, h, height, strength) {
-  const out = new Uint8ClampedArray(w * h * 4), at = (x, y) => height[((y + h) % h) * w + ((x + w) % w)];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
-    out[i] = 127.5 - dx / l * 127.5; out[i + 1] = 127.5 + dy / l * 127.5; out[i + 2] = 127.5 + 127.5 / l; out[i + 3] = 255;
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, i = 0; y < h; y++) {
+    const row = y * w, up = ((y + h - 1) % h) * w, down = ((y + 1) % h) * w;
+    for (let x = 0; x < w; x++, i += 4) {
+      const dx = (height[row + (x + 1 === w ? 0 : x + 1)] - height[row + (x === 0 ? w - 1 : x - 1)]) * strength, dy = (height[down + x] - height[up + x]) * strength, k = 127.5 / Math.sqrt(dx * dx + dy * dy + 1);
+      out[i] = 127.5 - dx * k; out[i + 1] = 127.5 + dy * k; out[i + 2] = 127.5 + k; out[i + 3] = 255;
+    }
   }
   return dataTex(w, h, out);
 }

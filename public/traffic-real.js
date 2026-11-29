@@ -126,19 +126,31 @@ function shadeParts() {
   return { geo: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }) };
 }
 
-export function createRealTraffic({ scene, loader, envTex }) {
+export function createRealTraffic({ scene, loader, envTex, renderer, camera }) {
   const under = shadeParts(), shade = new THREE.InstancedMesh(under.geo, under.mat, 384), _sm = new THREE.Matrix4(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(); let shaded = 0;
   shade.count = 0; shade.frustumCulled = false; shade.renderOrder = 1; scene.add(shade);
   const models = TRAFFIC_MODELS.map(def => ({ def, state: 0, built: null }));    // state 0 = not asked, 1 = loading, 2 = ready, 3 = failed
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _flip = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
+  // a model counts as ready only once its textures are uploaded and its shaders compiled, so its first car does not freeze a frame
+  async function warm(built) {
+    for (const x of built.meshes) { const map = x.im.material.map; if (map) renderer.initTexture(map); scene.add(x.im); }
+    await Promise.all(built.meshes.map(x => renderer.compileAsync(x.im, camera, scene)));
+  }
   function ensure(k) {
     const M = models[k]; if (M.state) return M.state === 2;
-    M.state = 1; loader.load(`models/traffic/${M.def.id}.glb`, g => { try { M.built = build(g.scene, M.def, envTex); for (const x of M.built.meshes) scene.add(x.im); M.state = 2; } catch (e) { console.warn('traffic model failed', M.def.id, e); M.state = 3; } }, undefined, () => { M.state = 3; });
+    M.state = 1; const failed = e => { console.warn('traffic model failed', M.def.id, e); M.state = 3; };
+    loader.load(`models/traffic/${M.def.id}.glb`, g => { try { const built = build(g.scene, M.def, envTex); warm(built).then(() => { M.built = built; M.state = 2; }, failed); } catch (e) { failed(e); } }, undefined, failed);
     return false;
   }
   return {
     count: TRAFFIC_MODELS.length, modelFor,
     shortFor(i) { let n = i; while (TRAFFIC_MODELS[modelFor(n)].len > 5.5) n += 7919; return modelFor(n); },     /* no buses or trucks where there is only room for a car */
+    // fetch every model that can appear, one at a time with a pause between, so the work is spread out
+    preload() {
+      let k = 0;
+      const next = () => { while (k < models.length && (models[k].state > 1 || !models[k].def.w)) k++; if (k >= models.length) return; ensure(k); if (models[k].state > 1) k++; setTimeout(next, 120); };
+      next();
+    },
     begin() { shaded = 0; for (const M of models) if (M.built) M.built.n = 0; },
     // draw one car: returns false if its model is not ready yet (the caller draws the simple shape instead)
     add(k, x, y, z, yaw, colorHex, spinAngle, pitch = 0) {

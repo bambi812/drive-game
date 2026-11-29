@@ -25,19 +25,60 @@ function texture(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE
 
 const material = extra => new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...extra });
 
+// The triangles a plate could rest on, nose and tail apart: one pass over the model instead of a raycast per probe.
+// Each is 9 numbers in world space, with x and y of the corners and how far out (towards that end) they are.
+function endTriangles(meshes, box, cx, heights) {
+  const out = [[], []], v = new THREE.Vector3();
+  const lo = heights.map(h => Math.min(...h) - 0.06), hi = heights.map(h => Math.max(...h) + 0.06);
+  for (const mesh of meshes) {
+    const g = mesh.geometry, pos = g.attributes.position, index = g.index, mats = [].concat(mesh.material);
+    const p = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z; }
+    const both = mats.some(m => m.side === THREE.DoubleSide), flip = (mats[0].side === THREE.BackSide) !== (mesh.matrixWorld.determinant() < 0) ? -1 : 1;
+    const n = index ? index.count : pos.count;
+    for (let i = 0; i < n; i += 3) {
+      const a = (index ? index.getX(i) : i) * 3, b = (index ? index.getX(i + 1) : i + 1) * 3, c = (index ? index.getX(i + 2) : i + 2) * 3;
+      const ax = p[a], bx = p[b], qx = p[c];
+      if ((ax < cx - 0.2 && bx < cx - 0.2 && qx < cx - 0.2) || (ax > cx + 0.2 && bx > cx + 0.2 && qx > cx + 0.2)) continue;
+      const ay = p[a + 1], by = p[b + 1], qy = p[c + 1];
+      const facing = ((bx - ax) * (qy - ay) - (by - ay) * (qx - ax)) * flip;        // towards +z when positive
+      for (let end = 0; end < 2; end++) {
+        const dir = end ? -1 : 1, edge = dir > 0 ? box.max.z : box.min.z;
+        if ((!both && facing * dir <= 0) || (ay < lo[end] && by < lo[end] && qy < lo[end]) || (ay > hi[end] && by > hi[end] && qy > hi[end])) continue;
+        const ad = p[a + 2] * dir, bd = p[b + 2] * dir, qd = p[c + 2] * dir;
+        if (Math.max(ad, bd, qd) > edge * dir - 0.7) out[end].push(ax, ay, ad, bx, by, bd, qx, qy, qd);
+      }
+    }
+  }
+  return out;
+}
+// the furthest-out surface in front of the point (x, y), or null
+function outermost(t, x, y) {
+  let best = null;
+  for (let i = 0; i < t.length; i += 9) {
+    const ax = t[i] - x, ay = t[i + 1] - y, bx = t[i + 3] - x, by = t[i + 4] - y, qx = t[i + 6] - x, qy = t[i + 7] - y;
+    const u = bx * qy - by * qx, v = qx * ay - qy * ax, w = ax * by - ay * bx, sum = u + v + w;
+    if (sum === 0 || (u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0)) continue;
+    const d = (u * t[i + 2] + v * t[i + 5] + w * t[i + 8]) / sum;
+    if (best === null || d > best) best = d;
+  }
+  return best;
+}
+
 // Where plates sit on a car. meshes are in world space with the nose towards +z; box is their bounding box.
 // Returns two matrices (front, rear), or null for an end where nothing flat enough was found.
 export function plateSpots(meshes, box, wants = []) {
-  const ray = new THREE.Raycaster(), from = new THREE.Vector3(), to = new THREE.Vector3(), cx = (box.min.x + box.max.x) / 2;
+  const cx = (box.min.x + box.max.x) / 2;
+  const heights = [1, -1].map((dir, end) => wants[end] === undefined ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => box.min.y + 0.36 + i * 0.07) : [wants[end], wants[end] - 0.012, wants[end] + 0.012]);
+  const tris = endTriangles(meshes, box, cx, heights);
   return [1, -1].map((dir, end) => {
     const edge = dir > 0 ? box.max.z : box.min.z, given = wants[end], want = given ?? box.min.y + (dir > 0 ? 0.45 : 0.72);
     let best = null;
-    for (const y of given === undefined ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => box.min.y + 0.36 + i * 0.07) : [given, given - 0.012, given + 0.012]) {
+    for (const y of heights[end]) {
       const hits = [];
       for (const dy of [-0.055, 0.055]) for (const dx of [-0.2, 0, 0.2]) {
-        from.set(cx + dx, y + dy, edge + dir); to.set(0, 0, -dir); ray.set(from, to);
-        const h = ray.intersectObjects(meshes, false)[0];
-        if (h && (edge - h.point.z) * dir < 0.7) hits.push({ dy, d: h.point.z * dir });
+        const d = outermost(tris[end], cx + dx, y + dy, dir);                       // how far out the body reaches there
+        if (d !== null && edge * dir - d < 0.7) hits.push({ dy, d });
       }
       if (hits.length < 6) continue;
       const mean = s => hits.filter(h => Math.sign(h.dy) === s).reduce((a, h) => a + h.d, 0) / 3;

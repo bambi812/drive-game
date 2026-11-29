@@ -289,11 +289,18 @@ export function pavedAt(x, z) {
   return x > AIRFIELD.x0 && x < AIRFIELD.x1 && z > AIRFIELD.z0 && z < AIRFIELD.z1;
 }
 export function sideQuery(x, z, maxD = 16) {
-  SQ.d = Infinity; const r = Math.ceil((maxD + 12) / SG), cx = Math.floor(x / SG), cz = Math.floor(z / SG); let best = Infinity;
+  SQ.d = Infinity;
   if (pavedAt(x, z)) { SQ.d = 0; SQ.y = ground(x, z) + 0.06; SQ.half = SIDE_HALF; return SQ; }
-  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { const l = sideGrid.get(i * 4096 + j); if (!l) continue;
-    for (const { a, b } of l) { const ex = b.x - a.x, ez = b.z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1))), d = Math.hypot(x - a.x - ex * u, z - a.z - ez * u);
-      if (d < best && d <= maxD) { best = d; SQ.d = d; const lat = clamp(((x - a.x - ex * u) * -ez + (z - a.z - ez * u) * ex) / (Math.hypot(ex, ez) || 1), -SIDE_HALF, SIDE_HALF); SQ.y = a.y + (b.y - a.y) * u + (a.cross + (b.cross - a.cross) * u) * lat; SQ.half = SIDE_HALF; } } }
+  // only the grid cells that reach within maxD, and squared distances: this is asked hundreds of thousands of times
+  const i1 = Math.floor((x + maxD) / SG), j0 = Math.floor((z - maxD) / SG), j1 = Math.floor((z + maxD) / SG);
+  let best = maxD * maxD, hit = null, hu = 0;
+  for (let i = Math.floor((x - maxD) / SG); i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = sideGrid.get(i * 4096 + j); if (!l) continue;
+    for (let n = 0; n < l.length; n++) { const seg = l[n], a = seg.a, b = seg.b, ex = b.x - a.x, ez = b.z - a.z, px = x - a.x, pz = z - a.z;
+      let u = (px * ex + pz * ez) / (ex * ex + ez * ez || 1); u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const dx = px - ex * u, dz = pz - ez * u, d2 = dx * dx + dz * dz;
+      if (d2 < best || (!hit && d2 <= best)) { best = d2; hit = seg; hu = u; } } }
+  if (hit) { const a = hit.a, b = hit.b, ex = b.x - a.x, ez = b.z - a.z, lat = clamp(((x - a.x - ex * hu) * -ez + (z - a.z - ez * hu) * ex) / (Math.sqrt(ex * ex + ez * ez) || 1), -SIDE_HALF, SIDE_HALF);
+    SQ.d = Math.sqrt(best); SQ.y = a.y + (b.y - a.y) * hu + (a.cross + (b.cross - a.cross) * hu) * lat; SQ.half = SIDE_HALF; }
   return SQ;
 }
 // distance to the nearest road of any kind, measured as if every road had the main road's half width (for keeping scenery clear)
