@@ -4,6 +4,7 @@
 // walk beside a grown-up, a few run, and small groups stand chatting outside the shops.
 import * as W from './world.js';
 import { SIGNALS, groupOf, stateOf, crossingArms, CYCLE } from './signals.js';
+import { ownerAt } from './citizens.js';
 
 // metres of pavement per person (or pair)
 const SPACING = { downtown: 9, shopping: 8, food: 8, oldtown: 10, casino: 10, business: 13, campus: 16, resort: 18, town: 28, village: 38, suburb: 42, ski: 38, desert: 70, port: 65, villas: 80 };
@@ -11,7 +12,7 @@ const LIVELY = new Set(['downtown', 'shopping', 'food', 'oldtown', 'casino', 'bu
 const CELL = 60, key = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL);
 
 // walks: stretches of pavement, each a list of {x, y, z, ox, oz (towards the buildings), wide}
-export function createPedestrians(walks, waits = []) {
+export function createPedestrians(walks, waits = [], standing = []) {
   let seed = 2024; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const grid = new Map(), file = p => { const k = key(p.mx, p.mz); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(p); };
   const person = extra => ({ look: (rnd() * 1000) | 0, height: 0.93 + rnd() * 0.12, phase: rnd() * 6.28, o: 0, lat: 0, ...extra });
@@ -20,15 +21,16 @@ export function createPedestrians(walks, waits = []) {
     const len = s[s.length - 1]; if (len < 8) continue;
     // long pavements are cut into stretches, so that a person never strays far from where we look for them
     for (let from = 0; from < len - 8; from += 50) {
-      const to = Math.min(len, from + 50), mid = pts[Math.min(pts.length - 1, s.findIndex(v => v >= (from + to) / 2))], d = W.districtAt(mid.x, mid.z, 1.05), gap = d && SPACING[d.kind]; if (!gap) continue;
-      const lively = LIVELY.has(d.kind), n = Math.floor((to - from) / gap + rnd()), room = mid.wide ? 1.5 : 0.55;
+      const to = Math.min(len, from + 50), mid = pts[Math.min(pts.length - 1, s.findIndex(v => v >= (from + to) / 2))], d = W.districtAt(mid.x, mid.z, 1.05), gap = pts.kids ? 0 : pts.gap || (d && SPACING[d.kind]); if (pts.kids) { const lap = s[s.length - 1]; for (let k = 0; k < pts.kids; k++) file(person({ pts, s, from: 0, to: lap, mx: mid.x, mz: mid.z, v: 1.7 + rnd() * 1.4, o: rnd() * 1000, lat: (rnd() - 0.5) * 0.8, jog: true, height: 0.55 + rnd() * 0.18, go: 9 + rnd() * 20, rest: 1 + rnd() * 3, doing: 'look' })); break; }
+      if (!gap) continue;
+      const lively = !pts.family && LIVELY.has(d.kind), n = Math.floor((to - from) / gap + rnd()), room = mid.wide ? 1.5 : 0.55;
       for (let k = 0; k < n; k++) {
-        const kind = rnd(), jog = kind < 0.06, pair = !jog && kind < 0.34;
+        const kind = rnd(), jog = kind < 0.06, pair = !jog && kind < (pts.family ? 0.8 : 0.34);
         const one = person({ pts, s, from, to, mx: mid.x, mz: mid.z, v: jog ? 2.6 + rnd() * 0.7 : 0.75 + rnd() * 0.85, o: rnd() * 1000, lat: (rnd() - 0.5) * 2 * room, jog,
           // walk for `go` seconds, then stand for `rest`
           go: 9 + rnd() * 34, rest: jog || rnd() < 0.3 ? 0 : 2.5 + rnd() * 9, doing: rnd() < 0.5 ? 'phone' : 'look' });
         file(one);
-        if (pair) { const child = rnd() < 0.22, aside = one.lat > 0 ? -0.55 : 0.55;
+        if (pair) { const child = rnd() < (pts.family ? 0.65 : 0.22), aside = one.lat > 0 ? -0.55 : 0.55;
           one.doing = 'chat'; one.rest ||= 3 + rnd() * 5; one.mate = Math.sign(aside);
           file(person({ ...one, look: (rnd() * 1000) | 0, height: child ? 0.6 + rnd() * 0.12 : 0.93 + rnd() * 0.12, phase: one.phase, lat: one.lat + aside, mate: -Math.sign(aside) })); }
       }
@@ -45,6 +47,8 @@ export function createPedestrians(walks, waits = []) {
     for (let k = 0; k < n; k++) { const a = -1.4 + k * 1.15 + rnd() * 0.3, out = 3.9 + rnd() * 0.4, x = b.x + b.fx * a + rx * out, z = b.z + b.fz * a + rz * out;
       file(person({ stand: true, x, y: b.y + 0.11, z, fx: -rx, fz: -rz, mx: x, mz: z, doing: rnd() < 0.45 ? 'phone' : 'look' })); }
   }
+  // people standing about at set places (in the park)
+  for (const w of standing) file(person({ stand: true, ...w, height: w.height * (0.95 + rnd() * 0.1), mx: w.x, mz: w.z }));
   // people waiting at the lights and crossing while the cars stand
   for (const sig of SIGNALS) for (const arm of crossingArms(sig)) {
     const rx = arm.z, rz = -arm.x, wide = W.roadQuery(sig.x + arm.x * 7.4, sig.z + arm.z * 7.4, 8).d < 3 ? 7 : 6.2, group = groupOf(sig, -arm.x, -arm.z);
@@ -61,6 +65,8 @@ export function createPedestrians(walks, waits = []) {
   // where one person is at shared time t. Fills and returns `o`: x, y, z, fx, fz (facing), v (speed), step (metres walked),
   // doing ('walk' | 'run' | 'phone' | 'chat' | 'look' | 'wait')
   function where(p, t, o) {
+    o.hide = false;
+    if (p.owner) return ownerAt(p, t, o);                                              // walking to or from their car
     if (p.stand) { o.x = p.x; o.y = p.y; o.z = p.z; o.fx = p.fx; o.fz = p.fz; o.v = 0; o.step = 0; o.doing = p.doing; return o; }
     if (p.cross) {
       const dx = p.b.x - p.a.x, dz = p.b.z - p.a.z, len = Math.hypot(dx, dz), took = len / p.v;
@@ -87,5 +93,5 @@ export function createPedestrians(walks, waits = []) {
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const p of grid.get(i * 8192 + j) || []) out.push(p);
     return out;
   }
-  return { where, near, all: () => [...grid.values()].flat() };
+  return { where, near, add: file, all: () => [...grid.values()].flat() };
 }

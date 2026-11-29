@@ -17,10 +17,12 @@ export function buildStreets({ pavements, scene, merge, paint, instances, canvas
   let seed = 7331; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[(rnd() * a.length) | 0];
   const cells = new Map(), parked = new Map();
   const total = SMALL.reduce((s, m) => s + m.w, 0), model = () => { let k = rnd() * total; for (const m of SMALL) if ((k -= m.w) <= 0) return m.i; return SMALL[0].i; };
+  const bays = [];                                   // the cars at the kerb: each has an owner (citizens.js)
   const park = (x, y, z, yaw, m = model()) => {
     const k = Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let l = parked.get(k); if (!l) parked.set(k, l = []);
     const { len, wid } = TRAFFIC_MODELS[m], car = { x, y, z, yaw, model: m, color: (rnd() * 8) | 0, hl: len / 2 - 0.05, hw: wid / 2, solids: [] }; l.push(car);
     const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const s of [-1, 0, 1]) { const [list, solid] = solidAdd(x + fx * s * (len - wid) / 2, z + fz * s * (len - wid) / 2, wid / 2); solid.car = car; car.solids.push([list, solid]); }
+    return car;
   };
   const quad = (key, x, z, v, col) => {
     const k = key + ',' + Math.floor(x / 400) + ',' + Math.floor(z / 400); let c = cells.get(k); if (!c) cells.set(k, c = { pos: [], col: [], idx: [] });
@@ -61,7 +63,7 @@ export function buildStreets({ pavements, scene, merge, paint, instances, canvas
       if (rnd() > (shoppy ? 0.62 : 0.2)) continue;
       const m = model(), p = sample(d), [x, y, z] = at(p, half - 0.1 - TRAFFIC_MODELS[m].wid / 2, 0.02);
       if (SIGNALS.some(g => Math.hypot(g.x - x, g.z - z) < 24) || keep.some(k => Math.hypot(k.x - x, k.z - z) < k.r) || W.anyRoadDist(x, z, 8) < half - 1.2) continue;
-      park(x, y, z, heading(p) + (rnd() - 0.5) * 0.03, m);
+      bays.push(park(x, y, z, heading(p) + (rnd() - 0.5) * 0.03, m));
       if (shoppy) place(L.meter, d + 2.9 * side, half + 0.65, 0, 0.12);
     }
     // parking bays marked out along the blue and white kerb
@@ -131,13 +133,19 @@ export function buildStreets({ pavements, scene, merge, paint, instances, canvas
   }
 
   return {
+    bays,
+    // takes a car out of its bay (it has been driven off) or puts it back
+    away(car, gone) {
+      if (!!car.gone === gone) return; car.gone = gone;
+      for (const [list, s] of car.solids) { const k = list.indexOf(s); if (!gone) { if (k < 0) list.push(s); } else if (k >= 0) list.splice(k, 1); }
+    },
     count: [...parked.values()].reduce((n, l) => n + l.length, 0),
     // draw(car) for every parked car within `range` of the camera, nearest cells first
     update(cam, range, draw) {
       const r2 = range * range, i0 = Math.floor(cam.x / CELL), j0 = Math.floor(cam.z / CELL), n = Math.ceil(range / CELL);
       for (let ring = 0; ring <= n; ring++) for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) {
         if (Math.max(Math.abs(a), Math.abs(b)) !== ring) continue;
-        for (const c of parked.get((i0 + a) * 8192 + j0 + b) || []) if ((c.x - cam.x) ** 2 + (c.z - cam.z) ** 2 < r2) draw(c);
+        for (const c of parked.get((i0 + a) * 8192 + j0 + b) || []) if (!c.gone && (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2 < r2) draw(c);
       }
     },
   };

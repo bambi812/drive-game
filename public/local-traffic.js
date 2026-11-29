@@ -64,6 +64,13 @@ export function along(T, tau, o) {
   const span = T.ta[lo + 1] - T.td[lo] || 1; o.q = (lo + Math.min(1, (tau - T.td[lo]) / span)) * T.ds; o.v = T.ds / span; return o;
 }
 
+// when, into a lap, a car is q metres round
+export const timeAt = (T, q) => { const i = Math.max(0, Math.min(T.n - 1, Math.floor(q / T.ds))); return T.td[i] + (q / T.ds - i) * (T.ta[i + 1] - T.td[i]); };
+// a citizen's car (see citizens.js): seconds since its owner last drove off. Under c.lap it is out on the road
+export const clockOf = (c, t) => (((t - c.lag - c.dep) % c.every) + c.every) % c.every;
+const PARKING = 8;                           // metres it takes to pull out of a bay, or into it
+const nearBay = d => { const k = Math.max(0, 1 - d / PARKING); return k * k * (3 - 2 * k); };
+
 // bus routes: the longer streets in town. A bus drives the same loop as the cars but stands at its stops, pulled in to the
 // kerb. Returns the stops as places [{x, y, z, fx, fz (the way the bus faces)}].
 const DWELL = 9, PULL = 14, ASIDE = 1.15, ROUTES = 16;
@@ -127,7 +134,7 @@ export function buildLanes() {
       for (let k = 1, trail = 0; k <= behind; k++) { trail += Math.round(16 + rnd() * 6) / 2; if (trail < space - 5.5 && lawful(trail)) lane.cars.push(car({ lead, trail })); }
     });
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of best) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-    lanes.push(Object.assign(lane, { T, stops, v, x0, x1, z0, z1, mid }));
+    lanes.push(Object.assign(lane, { T, stops, v, start, x0, x1, z0, z1, mid }));
   });
   lanes.busStops = addBuses(lanes);
   return lanes;
@@ -166,8 +173,39 @@ export function createLocalTraffic() {
   // metres round the loop of a car at time t (into `at`)
   const progress = (lane, c, t) => { const L = lane.T.total; along(lane.T, (((t - c.o - c.lag - (c.lead ? c.lead.lag : 0)) % L) + L) % L, at); at.q = (at.q - c.trail + lane.loop) % lane.loop; return at; };
   const where = (lane, c, t) => { progress(lane, c, t); place(lane, Math.min(at.q, lane.loop - 1e-3), o); o.x += -o.fz * c.aside; o.z += o.fx * c.aside; return at.v; };
+  // a citizen on their drive: from the bay, once round the street and back into it. Draws nothing while the car is parked
+  const citizen = (self, lane, c, t, dt, cam, range, standing, seen, here, draw) => {
+    c.idle = false; c.home.wrecked = self.wrecked(c.home);
+    if (c.home.wrecked) { c.lag = 0; return; }                    // someone has crashed into it in its bay: it stays there
+    if (self.wrecked(c)) { c.setAway(true); return; }             // crashed on the road
+    const r = clockOf(c, t);
+    if (r >= c.lap) { c.setAway(false); c.sw = 0; if (r > c.lap + 60 && r < c.every - 90) c.lag = 0; return; }
+    along(lane.T, (c.tb + r) % lane.T.total, at);
+    let d = (at.q - c.qb + lane.loop) % lane.loop, v = at.v;
+    if (r > c.lap * 0.9 && d < lane.loop * 0.25) d = lane.loop; else if (r < c.lap * 0.1 && d > lane.loop * 0.75) d = 0;      // either side of the bay itself
+    place(lane, (c.qb + d) % lane.loop, o);
+    const from = Math.min(d, lane.loop - d), k = nearBay(from), turn = (nearBay(from + 0.5) - k) * 2 * c.off * (d < lane.loop / 2 ? 1 : -1), bay = c.home;
+    // waits in the bay for a gap, and short of it while something is standing there
+    const pulling = d < 1 && seen.some(s => { if (s.car === c) return false; const dx = s.x - o.x, dz = s.z - o.z, ahead = dx * o.fx + dz * o.fz; return ahead > -16 && ahead < 7 && s.fx * o.fx + s.fz * o.fz > 0.3 && Math.abs(dx * -o.fz + dz * o.fx) < 3; });
+    const taken = lane.loop - d < 20 && lane.loop - d > 2 && standing.some(b => Math.hypot(b.x - bay.x, b.z - bay.z) < 3.5);
+    if (pulling || taken) { c.lag += dt; c.held = t; v = 0; }
+    c.setAway(true);
+    if ((o.x - cam.x) ** 2 + (o.z - cam.z) ** 2 > range * range) { c.sw = 0; return; }
+    if (k === 0) {
+      const way = drive(c, o, c.sw, standing, seen);
+      if (way.free < 1) { c.lag += dt * (1 - way.free); c.held = t; v *= way.free; }
+      c.sw += Math.max(-1.6 * dt, Math.min((v > 0.5 ? 2.4 : 1.1) * dt, way.want - c.sw));
+    } else c.sw *= Math.max(0, 1 - dt * 3);
+    const rx = -o.fz, rz = o.fx, side = c.off * k - c.sw, fx = o.fx + rx * turn, fz = o.fz + rz * turn, l = Math.hypot(fx, fz);
+    o.x += rx * side; o.z += rz * side; o.fx = fx / l; o.fz = fz / l;
+    if (k < 0.6) here.push({ car: c, x: o.x, z: o.z, fx: o.fx, fz: o.fz, long: 5.4 });
+    draw(c, o, v);
+  };
   return {
     lanes, where, progress, busStops: lanes.busStops,
+    wrecked: () => false,                    // set by the game: has this car been crashed into?
+    // no traffic (a race, or switched off): every citizen's car is at home
+    rest() { for (const lane of lanes) for (const c of lane.citizens || []) { c.idle = true; c.lag = 0; c.sw = 0; if (!this.wrecked(c.home)) c.setAway(false); } },
     // where a bus is at time t, into the same shape as a car (pulled in to the kerb at its stops)
     bus(lane, b, t, p) {
       const T = lane.bus.T; along(T, (((t - b.o) % T.total) + T.total) % T.total, at); place(lane, Math.min(at.q, lane.loop - 1e-3), p);
@@ -176,7 +214,7 @@ export function createLocalTraffic() {
     },
     // blocks = [{x, z}] things standing in the road (me, wrecks): drivers stop behind them
     update(t, dt, cam, me, range, amount, draw, drawBus, blocks = [me]) {
-      if (amount <= 0) return;
+      if (amount <= 0) { this.rest(); return; }
       const here = [], standing = [...blocks], buses = [];
       // buses first: one standing at its stop is something to go round, a moving one something to follow
       for (const lane of lanes) {
@@ -206,6 +244,7 @@ export function createLocalTraffic() {
           else here.push({ car: c, x: o.x, z: o.z, fx: o.fx, fz: o.fz, long: 5.4 });
           draw(c, o, v);
         }
+        for (const c of lane.citizens || []) citizen(this, lane, c, t, dt, cam, range, standing, seen, here, draw);
       }
       this.last = here;
     },

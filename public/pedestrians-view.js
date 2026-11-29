@@ -57,6 +57,7 @@ export function createPedestrianView({ scene, merge, paint, material, peds, grou
       }
       for (const p of peds.near(cam.x, cam.z, range)) {
         peds.where(p, t, o); let m = memo.get(p);
+        if (o.hide && !m?.fall) { if (m) memo.delete(p); continue; }                 // indoors, or sitting in their car
         if (!m) memo.set(p, m = { yaw: Math.atan2(o.fx, o.fz), fall: null, angry: 0, walked: 0, mind: newMind(0.12 + (p.phase % 1) * 0.35) });
         const f = m.fall;
         if (!f) {

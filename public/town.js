@@ -2,6 +2,7 @@
 // the attractions. Buildings stand along the roads of each district; a lot is only used if no road, water or other building is there.
 // Geometry is merged per 400 m cell (few draw calls, hidden when off screen); repeated small things are instanced.
 import * as THREE from 'three';
+import { buildFamilyPark } from './familypark.js';
 import { containerGeometry, containerFarGeometry, containerLines, BOX_H } from './containers.js';
 import { BRAND, drawMark } from './brands.js';
 import * as W from './world.js';
@@ -1134,7 +1135,8 @@ export function buildTown(c) {
         for (let k = 0; k < 2; k++) add('solid', x, z, CYL(0.7, 0.7, 0.5, 8, x, h + 0.25 + k * 0.52, z, k ? ((along / 20 | 0) % 2 ? '#d6322c' : '#f4f4f0') : '#17181b')); c.solidAdd(x, z, 0.7); } }
   });
   // ---- what is left open in town is green on purpose: the big park between the food quarter and the shops, groves elsewhere
-  greenPark(W.RIVERSIDE.x, W.RIVERSIDE.z, W.RIVERSIDE.rx, W.RIVERSIDE.rz, { name: W.RIVERSIDE.name, area: W.parkAt });
+  const family = buildFamilyPark({ W, add, paint, B, CYL, blob, drapeGrid, tree, bigSign, R, pick, rnd, setH: h => { H = h; }, solidAdd: c.solidAdd, solidBox: c.solidBox,
+    bench: (x, z, ry) => { H = W.terrainH(x, z); prop(I.bench, x, z, ry, 0.8); }, bin: (x, z) => { H = W.terrainH(x, z); prop(I.bin, x, z, 0, 0.3); } });
   for (let x = -1520; x < 1460; x += 14) for (let z = -1070; z < 1270; z += 14) {
     const px = x + R(-5, 5), pz = z + R(-5, 5);
     if (!W.inCity(px, pz, 1.3) || W.districtAt(px, pz) || W.parkAt(px, pz) || W.fbm(px / 75, pz / 75) < (W.inCity(px, pz) ? 0.52 : 0.47)) continue;
@@ -1200,5 +1202,5 @@ export function buildTown(c) {
     for (const [[ax, az, ay], [bx, bz, by]] of wires) for (const [off, y] of [[-0.7, 8.65], [0.7, 8.65], [0, 8.05]]) { const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), px = -dz / len * off, pz = dx / len * off; o.position.set((ax + bx) / 2 + px, (ay + by) / 2 + y - 0.12, (az + bz) / 2 + pz); o.rotation.set(-Math.atan2(by - ay, len), Math.atan2(dx, dz), 0, 'YXZ'); o.scale.set(1, 1, Math.hypot(len, by - ay)); o.updateMatrix(); wm.setMatrixAt(n++, o.matrix); }
     wm.computeBoundingSphere(); scene.add(wm); }
 
-  return { lots, taken, civic, driveCars, fronts };
+  return { lots, taken, civic, driveCars, fronts, park: family };
 }

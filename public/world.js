@@ -77,26 +77,34 @@ const MAIN = [
   [-1090, -990], [-950, -560], [-1180, -220], [-960, 220], [-1100, 720], [-650, 1010],                                   // down into the city
 ];
 export const ROUNDABOUTS = {
-  central: [0, -250, 80], north: [-80, -640, 48], west: [-720, -170, 55], east: [700, -200, 55], south: [60, 640, 70], sw: [-700, 720, 48], se: [720, 760, 48],
-  strip: [2430, -750, 52], port: [-100, 1900, 52], resort: [-2300, 300, 60],
+  central: [0, -250, 80], strip: [2430, -750, 52], port: [-100, 1900, 52], resort: [-2300, 300, 60],
 };
+// where the city streets run: avenues north-south (x) and boulevards east-west (z); the side streets halfway between them
+const CITY_STREETS = { x: [-900, -640, -370, -120, 140, 420, 690, 930], z: [-690, -510, -335, -145, 515, 760], box: { x0: -1190, x1: 1110, z0: -800, z1: 1090 } };
+export const SPAWN = { x: 2.5, z: 575, yaw: Math.PI };                      // on Bridge Street, facing downtown across the river
 // [name, kind, closed, points]; 'o:name' = the road starts / ends on that roundabout
 const L = (name, kind, ...pts) => ({ name, kind, pts });
 const SIDE_DEF = [
   L('Ring highway', 'highway', [0, 880], [700, 970], [1100, 780], [980, 200], [1050, -260], [850, -620], [250, -740], [-450, -780], [-950, -560]),
-  L('Grand Avenue', 'street', 'o:central', 'o:north', [-90, -900]),
-  L('West Boulevard', 'street', 'o:central', [-380, -270], 'o:west', [-940, -130], [-1180, -220]),
-  L('East Boulevard', 'street', 'o:central', [360, -280], 'o:east', [1050, -260]),
-  L('Bridge Street', 'street', 'o:central', [20, -30], [-40, 150], [40, 420], 'o:south', [0, 880]),
-  L('Arc Road', 'street', 'o:north', [-460, -500], 'o:west', [-640, 120], [-720, 400], 'o:sw', [-1100, 720]),
-  L('Garden Road', 'street', 'o:north', [380, -520], 'o:east', [620, 150], [760, 450], 'o:se', [1100, 780]),
-  L('Diagonal', 'street', 'o:central', [330, -40], [330, 300], [200, 500], 'o:south'),
-  L('Canal Road', 'street', 'o:central', [-340, -40], [-420, 230], [-340, 480], 'o:south'),
-  L('River Drive', 'street', [-960, 220], [-900, -50], [-520, 80], [-120, -30], [250, 170], [620, 30], [980, 200]),
-  L('South Bank', 'street', [-996, 340], [-520, 380], [-120, 260], [250, 460], [620, 320], [980, 440], [1050, 480]),
-  L('Market Street', 'street', 'o:sw', [-340, 640], 'o:south', [420, 700], 'o:se'),
-  L('Old Town Loop', 'street', [-640, -330], [-420, -380], [-300, -520], [-460, -620], [-650, -560], [-640, -330]),
-  L('Suburb Crescent', 'street', [330, -560], [520, -480], [640, -360], [880, -420], [850, -620]),
+  // the city: straight avenues from one side of the ring to the other, and boulevards across them; 'end:N' = on to the outer road
+  L('Grand Avenue', 'street', 'o:central', [0, -420], [0, -600], [-20, -720], [-90, -900]),
+  L('Bridge Street', 'street', 'o:central', [0, -100], [0, 40], [0, 200], [0, 380], [0, 520], [0, 640], [0, 760], [0, 880]),
+  L('Foundry Avenue', 'street', 'end:N', [-780, -600], [-780, -420], [-780, -250], [-780, -140], [-780, -40]),
+  L('Mill Avenue', 'street', [-780, 380], [-780, 510], [-780, 640], [-780, 780], 'end:S'),
+  L('Canal Avenue', 'street', 'end:N', [-500, -600], [-500, -420], [-500, -250], [-500, -40], [-500, 170], [-500, 380], [-500, 640], 'end:S'),
+  L('College Avenue', 'street', 'end:N', [-240, -600], [-240, -420], [-240, -250], [-240, -140], [-240, -40]),
+  L('Park Avenue', 'street', [-240, 380], [-240, 510], [-240, 640], [-240, 760], 'end:S'),
+  L('Crown Avenue', 'street', 'end:N', [280, -600], [280, -420], [280, -250], [280, -140], [280, -40]),
+  L('Fashion Avenue', 'street', [280, 380], [280, 510], [280, 640], [280, 760], 'end:S'),
+  L('Garden Road', 'street', 'end:N', [560, -600], [560, -420], [560, -250], [560, -40], [560, 170], [560, 380], [560, 640], 'end:S'),
+  L('Station Avenue', 'street', 'end:N', [820, -420], [820, -250], [820, -140], [820, -40]),
+  L('Exchange Avenue', 'street', [820, 380], [820, 510], [820, 640], [820, 760], 'end:S'),
+  L('Cathedral Street', 'street', [-950, -560], [-780, -600], [-640, -600], [-500, -600], [-240, -600], [0, -600], [280, -600], [560, -600], [700, -600], [850, -620]),
+  L('West Boulevard', 'street', [-1180, -220], [-960, -250], [-780, -250], [-640, -250], [-500, -250], [-370, -250], [-240, -250], [-110, -250], 'o:central'),
+  L('East Boulevard', 'street', 'o:central', [110, -250], [280, -250], [420, -250], [560, -250], [690, -250], [820, -250], [940, -250], [1050, -260]),
+  L('River Drive', 'street', 'end:W', [-780, -40], [-640, -40], [-500, -40], [-240, -40], [0, -40], [280, -40], [560, -40], [820, -40], 'end:E'),
+  L('South Bank', 'street', 'end:W', [-780, 380], [-640, 380], [-500, 380], [-240, 380], [0, 380], [280, 380], [560, 380], [820, 380], 'end:E'),
+  L('Market Street', 'street', [-1100, 720], [-940, 645], [-780, 640], [-500, 640], [-240, 640], [0, 640], [280, 640], [560, 640], [820, 640], [940, 680], [1100, 780]),
   L('Lake Shore', 'street', [-90, -900], [180, -940], [150, -1180], [520, -1270], [920, -1190], [940, -960], [850, -620]),
   L('Farm Lane', 'street', [-950, -560], [-1150, -850], [-850, -1000], [-620, -870], [-380, -1130], [-90, -900]),
   L('Forest Road', 'street', [-1300, -1420], [-1200, -1150], [-850, -1000]),
@@ -248,6 +256,16 @@ function addLane(name, kind, ctrl) {
   }
   SIDE_ROADS.push(pts); SIDE_ROADS.names.push(name); SIDE_ROADS.kinds.push(kind);
 }
+// where the straight line from p (going N, S, W or E) first meets the main loop or the ring highway at the edge of town
+function outerEnd(side, p) {
+  const alongX = side === 'N' || side === 'S', at = alongX ? p[0] : p[1], back = side === 'N' || side === 'W', B = CITY_STREETS.box;
+  const pts = []; for (let i = 0; i < ROAD.N; i++) pts.push([ROAD.X[i], ROAD.Z[i]]); for (const q of SIDE_ROADS[0]) pts.push([q.x, q.z]);
+  let best = null;
+  for (const [x, z] of pts) { if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1 || Math.abs((alongX ? x : z) - at) > 4) continue;
+    const v = alongX ? z : x, from = alongX ? p[1] : p[0]; if (back ? v >= from : v <= from) continue; if (best === null || (back ? v > best : v < best)) best = v; }
+  if (best === null) throw new Error('no road ' + side + ' of ' + p);
+  return alongX ? [at, best] : [best, at];
+}
 // a road drawn through a roundabout stops on its ring on the way in and starts again on the way out
 const onRing = (name, toward) => { const [cx, cz, r] = ROUNDABOUTS[name], dx = toward[0] - cx, dz = toward[1] - cz, l = Math.hypot(dx, dz) || 1; return [[cx + dx / l * r, cz + dz / l * r], [cx + dx / l * (r + 28), cz + dz / l * (r + 28)]]; };
 // long stretches in the high country get a swing to one side between their corners (junctions stay where they are)
@@ -256,7 +274,7 @@ const wander = pts => pts.flatMap((p, i) => { const q = pts[i + 1]; if (!q || ty
   const t = 0.38 + 0.24 * hash2(p[0] | 0, p[1] | 0), a = (hash2(q[0] | 0, q[1] | 0) < 0.5 ? -1 : 1) * Math.min(80, l * 0.16) * (0.5 + 0.7 * hash2(l | 0, 5));
   return [p, [p[0] + dx * t - dz / l * a, p[1] + dz * t + dx / l * a]]; });
 for (const { name, kind, pts: drawn } of SIDE_DEF) {
-  const pts = wander(drawn);
+  const pts = wander(drawn).map((p, i, all) => typeof p === 'string' && p.startsWith('end:') ? outerEnd(p[4], all[i ? i - 1 : 1]) : p);
   const where = p => typeof p === 'string' ? ROUNDABOUTS[p.slice(2)].slice(0, 2) : p;
   let run = [];
   pts.forEach((p, i) => {
@@ -279,7 +297,7 @@ SIDE_ROADS.forEach(gridLane);
 export const PLAZA = { x: 346, z: 1480, r: 80 };                                  // drift arena
 export const AIRFIELD = { x0: 1640, z0: 2255, x1: 2420, z1: 2335 };               // apron beside the runway
 export const MALLS = [          // [x, z] = centre of the lot: building on the north side, car park to the south
-  { name: 'City Mall', x: -176, z: 474 }, { name: 'South Bay Mall', x: 225, z: 835 }, { name: 'Central Galleria', x: -283, z: -197 }, { name: 'Farm Outlet', x: -800, z: -840 },
+  { name: 'City Mall', x: -120, z: 510 }, { name: 'South Bay Mall', x: 140, z: 755 }, { name: 'Central Galleria', x: -370, z: -145 }, { name: 'Farm Outlet', x: -800, z: -840 },
   { name: 'Meadow Park Mall', x: 657, z: 1260 }, { name: 'East Gate Mall', x: 1921, z: 1092 }, { name: 'Dune Mall', x: 2420, z: -1130 }, { name: 'Marina Mall', x: -2163, z: 187 }, { name: 'Harbour Outlet', x: -520, z: 2040 },
 ];
 export const MALL_W = 150, MALL_D = 120;
@@ -382,8 +400,8 @@ export const PADS = (() => { // circular flat pads; the overlook sits beside the
 })();
 
 // the big park: a whole block with a street on every side (x, z is its middle, rx, rz the half sizes of its box)
-export const RIVERSIDE = { x: -387, z: 508, rx: 158, rz: 160, name: 'RIVERSIDE PARK',
-  poly: [[-550, 384], [-470, 372], [-405, 350], [-393, 387], [-373, 432], [-347, 471], [-315, 501], [-271, 525], [-232, 541], [-232, 637], [-294, 636], [-394, 648], [-515, 668], [-519, 630], [-527, 550], [-539, 467]] };
+export const RIVERSIDE = { x: -370, z: 510, rx: 122, rz: 122, name: 'RIVERSIDE FAMILY PARK',
+  poly: [[-490, 391], [-370, 390], [-250, 391], [-250, 629], [-370, 630], [-490, 629]] };
 export function parkAt(x, z) {
   let within = false; const p = RIVERSIDE.poly;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) within = !within;
@@ -407,29 +425,42 @@ const PLAN = { downtown: [92, 0.02, 0], business: [100, 0.03, 5], casino: [104, 
     && !(Math.abs(x - PROMENADE.x) < PROMENADE.hl + 9 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 9) && !parkAt(x - 8, z) && !parkAt(x + 8, z);
   const blocked = (x, z) => carve(x, z) > 0.05 || parkAt(x - 8, z) || pavedAt(x, z) || Object.values(ROUNDABOUTS).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r - 3) || MALLS.some(m => Math.abs(x - m.x) < MALL_W / 2 && Math.abs(z - m.z) < MALL_D / 2)
     || SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < s.r) || (Math.abs(x - PROMENADE.x) < PROMENADE.hl + 5 && Math.abs(z - PROMENADE.z) < PROMENADE.hw + 5);
+  const CITY = ['downtown', 'oldtown', 'suburbs', 'university', 'food', 'shopping', 'business', 'midtown'];
+  const inTown = DISTRICTS.filter(d => CITY.includes(d.id));
+  // a dead end runs on to a road that is close ahead; a street is only kept if it can be reached from the road network
+  const reachOn = (run, atEnd) => { const e = atEnd ? run[run.length - 1] : run[0], b = atEnd ? run[run.length - 4] : run[3], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, dx = (e[0] - b[0]) / l, dz = (e[1] - b[1]) / l, add = [];
+    for (let t = 4; t <= 112; t += 4) { const x = e[0] + dx * t, z = e[1] + dz * t; if (blocked(x, z)) return; add.push([x, z]); if (closest(x, z) < 3.2) { atEnd ? run.push(...add) : run.unshift(...add.reverse()); return; } } };
+  // lays the candidate runs of one area as lanes, as long as each new one joins a road that is already there
+  const lay = (lines, name) => {
+    let wait = lines, more = true;
+    while (more) { more = false; wait = wait.filter(run => {
+      reachOn(run, true); reachOn(run, false);
+      if (!run.some(([x, z]) => closest(x, z) < 5)) return true;
+      const ctrl = run.filter((_, i) => i % 4 === 0 && i < run.length - 2); ctrl.push(run[run.length - 1]);
+      addLane(name(ctrl[ctrl.length >> 1]), 'local', ctrl); const lane = SIDE_ROADS[SIDE_ROADS.length - 1]; gridLane(lane); for (const p of lane) know(p.x, p.z, p.tx, p.tz); more = true; return false; }); }
+  };
+  // the straight runs of one line that may be built on
+  const runs = (pts, ok, lines) => { let run = [];
+    const close = () => { if (run.length > 10) lines.push(run); run = []; };
+    for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], p = pts[Math.max(0, i - 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      if (ok(x, z) && closest(x, z, (q[0] - p[0]) / l, (q[1] - p[1]) / l, 0.72) > 36) run.push(pts[i]); else close(); }
+    close(); };
+  { const lines = [], B = CITY_STREETS.box, ok = (x, z) => inTown.some(d => buildable(d, x, z));
+    for (const x of CITY_STREETS.x) { const pts = []; for (let z = B.z0; z <= B.z1; z += 6) pts.push([x, z]); runs(pts, ok, lines); }
+    for (const z of CITY_STREETS.z) { const pts = []; for (let x = B.x0; x <= B.x1; x += 6) pts.push([x, z]); runs(pts, ok, lines); }
+    lay(lines, ([x, z]) => (inTown.find(d => spread(d, x, z) < 1) || inTown[inTown.length - 1]).name + ' street'); }
   DISTRICTS.forEach((d, n) => {
+    if (CITY.includes(d.id)) return;
     const plan = d.plan || PLAN[d.kind]; if (!plan) return; const [gap, turn, curve] = plan, rnd = mulberry(7001 + n * 131), a = (rnd() - 0.5) * 2 * turn, ux = Math.cos(a), uz = Math.sin(a), R = Math.hypot(d.rx, d.rz);
     const lines = [];
     for (const [fx, fz, reach, step] of [[ux, uz, R, gap], [-uz, ux, R, gap * (curve > 10 ? 1.9 : 1.35)]]) {
       for (let o = -reach + step * (0.3 + rnd() * 0.5); o < reach; o += step * (0.9 + rnd() * 0.22)) {
         const wl = 55 + rnd() * 60, ph = rnd() * 6.283, amp = curve * (0.4 + rnd() * 0.8), pts = [];
         for (let t = -reach; t <= reach; t += 6) { const w = o + amp * Math.sin(t / wl + ph); pts.push([d.x + fx * t - fz * w, d.z + fz * t + fx * w]); }
-        let run = [];
-        const close = () => { if (run.length > 10) lines.push(run); run = []; };
-        for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], p = pts[Math.max(0, i - 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-          if (buildable(d, x, z) && closest(x, z, (q[0] - p[0]) / l, (q[1] - p[1]) / l, 0.72) > 36) run.push(pts[i]); else close(); }
-        close();
+        runs(pts, (x, z) => buildable(d, x, z), lines);
       }
     }
-    // a dead end runs on to a road that is close ahead; a street is only kept if it can be reached from the road network
-    const reachOn = (run, atEnd) => { const e = atEnd ? run[run.length - 1] : run[0], b = atEnd ? run[run.length - 4] : run[3], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, dx = (e[0] - b[0]) / l, dz = (e[1] - b[1]) / l, add = [];
-      for (let t = 4; t <= 112; t += 4) { const x = e[0] + dx * t, z = e[1] + dz * t; if (blocked(x, z)) return; add.push([x, z]); if (closest(x, z) < 3.2) { atEnd ? run.push(...add) : run.unshift(...add.reverse()); return; } } };
-    let wait = lines, more = true;
-    while (more) { more = false; wait = wait.filter(run => {
-      reachOn(run, true); reachOn(run, false);
-      if (!run.some(([x, z]) => closest(x, z) < 5)) return true;
-      const ctrl = run.filter((_, i) => i % 4 === 0 && i < run.length - 2); ctrl.push(run[run.length - 1]);
-      addLane(d.name + ' street', 'local', ctrl); const lane = SIDE_ROADS[SIDE_ROADS.length - 1]; gridLane(lane); for (const p of lane) know(p.x, p.z, p.tx, p.tz); more = true; return false; }); }
+    lay(lines, () => d.name + ' street');
   });
 
   // no street stops in the middle of nowhere: each one is cut back to its last junction, and one that meets only one road is dropped
