@@ -43,7 +43,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent2);outlin
 #login input:focus,.ljoin input:focus,#restore input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accentsoft)}
 #namebtn,#lobbycreate{margin-top:12px;font:700 15px var(--ui);padding:13px;border:0;border-radius:var(--rs);background:var(--accent);color:var(--onaccent)}
 #namebtn:hover,#lobbycreate:hover{background:var(--accent2);color:var(--onaccent)}#namebtn:disabled{opacity:.5;cursor:wait}
-#gsep{font-size:12px;color:var(--dim);text-align:center;margin:20px 0 10px}#gbtn{min-height:44px;display:flex;justify-content:center;font-size:12px}
+#gsep{font-size:12px;color:var(--dim);text-align:center;margin:10px 0 22px}#gbtn{min-height:44px;display:flex;justify-content:center;font-size:12px;margin-top:18px}
+.gfake{width:100%;font:600 14px var(--ui);padding:12px;border:1px solid #dadce0;border-radius:var(--rs);background:#fff;color:#1f1f1f;cursor:pointer}.gfake:hover{background:#f1f3f4}
 #loginerr,#lobbyerr{color:#ff9c94;font-size:13px;min-height:18px;text-align:center;margin-top:6px}
 #restore{display:flex;gap:8px;margin-top:16px}#restore input{flex:1;min-width:0;font-size:13px;padding:9px 12px}#restore button{border:1px solid var(--edge);border-radius:var(--rs);background:var(--row2);padding:0 16px;font-weight:600}
 .keys{margin-top:26px;font-size:12px;line-height:2.2;color:var(--dim)}.keys b,.pmfoot b{display:inline-block;min-width:12px;padding:0 6px;margin:0 3px;font-weight:600;font-size:11px;line-height:18px;color:var(--txt);text-align:center;background:var(--row2);border:1px solid var(--edge2);border-bottom-width:2px;border-radius:2px}

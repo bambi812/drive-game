@@ -92,20 +92,20 @@ export function setMoney(n) {
 export function showKicked() { const o = $('kicked'); if (o) o.style.display = 'flex'; }
 export async function login(onToken) {
   const t = token();
-  if (t) { try { const me = await api('/api/me', { headers: { authorization: 'Bearer ' + t } }); keep(t, me.profile?.kind); onToken(t); return; } catch (e) { if (e.status !== 401) { onToken(t); return; } logoutLocal(); } }   // a busy / waking server must not throw away a guest's save
+  if (t) { try { const me = await api('/api/me', { headers: { authorization: 'Bearer ' + t } }); keep(t, sessionStorage.getItem('session') ? 'google' : me.profile?.kind); onToken(t); return; } catch (e) { if (e.status !== 401) { onToken(t); return; } logoutLocal(); } }   // a busy / waking server must not throw away a guest's save
   showLogin(onToken, '');
 }
 export async function showLogin(onToken, msg) {
   const ov = $('login'), inp = $('nameinp'), btn = $('namebtn'), err = $('loginerr'), gb = $('gbtn'); if (!ov || !inp || !btn) return;
   const say = s => { if (err) err.textContent = s || ''; }; say(msg); ov.style.display = 'flex'; document.body.classList.add('atstart'); inp.value = localStorage.getItem('pname') || ''; setTimeout(() => inp.focus(), 50);
-  const done = j => { keep(j.token, j.profile?.kind); ov.style.display = 'none'; document.body.classList.remove('atstart'); inp.blur(); onToken(j.token); };
-  const guest = async () => { btn.disabled = true; try { const n = inp.value.trim().slice(0, 16); localStorage.setItem('pname', n); done(await api('/api/guest', { method: 'POST', body: JSON.stringify({ name: n }) })); } catch (e) { say(e.message); } btn.disabled = false; };
+  const done = j => { keep(j.token, j.temp ? 'google' : j.profile?.kind); ov.style.display = 'none'; document.body.classList.remove('atstart'); inp.blur(); onToken(j.token); };
+  const guest = async () => { btn.disabled = true; try { const n = inp.value.trim().slice(0, 16); localStorage.setItem('pname', n); done(await api('/api/guest', { method: 'POST', body: JSON.stringify({ name: n, temp: true }) })); } catch (e) { say(e.message); } btn.disabled = false; };
   const code = $('codeinp'), go = $('codego');
   if (code && go) { const restore = async () => { if (!code.value.trim()) return; try { done(await api('/api/restore', { method: 'POST', body: JSON.stringify({ code: code.value }) })); } catch (e) { say(e.message); } }; go.onclick = restore; code.onkeydown = e => { if (e.key === 'Enter') restore(); e.stopPropagation(); }; }
   btn.onclick = guest; inp.onkeydown = e => { if (e.key === 'Enter') guest(); e.stopPropagation(); };
   if (!gb) return;
   const shown = await googleButton(gb, 'signin_with', async credential => { try { done(await api('/api/google', { method: 'POST', body: JSON.stringify({ credential }) })); } catch (e) { say(e.message); } });
-  if (!shown) { gb.textContent = ''; gb.style.display = 'none'; const sep = $('gsep'); if (sep) sep.style.display = 'none'; }          // not configured: no Google button at all
+  if (!shown) { gb.textContent = ''; const b = el('button', 'gfake', 'Continue with Google'); b.type = 'button'; b.onclick = () => say('Google sign-in is not switched on for this server yet. Play as a guest for now (nothing is saved).'); gb.appendChild(b); }
 }
 // traffic toggle + count slider (the server simulates up to 30 cars for everyone; this only filters what you see)
 export function trafficControls(onChange) {

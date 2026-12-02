@@ -1,5 +1,6 @@
 // Economy + auth test: purchase rules (unit) and the live server (guest/Google login, sessions, one-session-per-account, anti-cheat).
 // Run: node test/economy-test.js
+import './_prices.js';
 import { spawn } from 'child_process';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { Store } from '../store.js';

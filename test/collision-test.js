@@ -1,4 +1,5 @@
 // Collision shapes and catalog rules. Run: node test/collision-test.js
+import './_prices.js';
 import { satObb, circleHull, railHit } from '../public/collisions.js';
 import { CARS, STARTERS, cleanCos, upgradePrice, stylePrice, DEFAULT_COS, RACES } from '../public/catalog.js';
 let fail = 0; const ck = (ok, msg) => { console.log((ok ? '  ok   ' : '  FAIL ') + msg); if (!ok) fail++; };

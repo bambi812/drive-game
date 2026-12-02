@@ -1197,9 +1197,11 @@ function interact() { const c = player.st, g = nearGarage(c); if (g) openGarage(
 const keyHint = action => (prefs.keys[action] ? keyName(prefs.keys[action]) : 'menu');
 function joinNearbyRace() { if (race.id || garage.open || !net.sock || !net.joined) return; const r = nearRace(player.st); if (r) net.sock.emit('race:join', r.id); }
 function leaveRace() { if (race.id && net.sock) net.sock.emit('race:leave'); }
+// from anywhere: put the car on the start line, then join once the server knows where it is
+function startRace(id) { if (race.id || garage.open || !net.sock || !net.joined) return; toStartLine(id); setTimeout(() => net.sock.emit('race:join', id), 500); }
 function toStartLine(id) { const def = RACES.find(r => r.id === id); if (!def) return; const p = W.roadAt(def.s0 - 6, 3); teleportCar(p.x, p.z, Math.atan2(p.tx, p.tz)); }
 function restartRace() { if (race.id && net.sock) net.sock.emit('race:restart'); }
-function raceAgain(id) { if (!net.sock || !net.joined || race.id) return; toStartLine(id); setTimeout(() => net.sock.emit('race:join', id), 400); }
+function raceAgain(id) { startRace(id); }
 function teleportGarage() {
   if (race.id || garage.open || mode === 'fly') return; const c = player.st; let best = null, bd = 1e9;
   for (const g of W.GARAGES) { const d = Math.hypot(c.x - g.zx, c.z - g.zz); if (d < bd) { bd = d; best = g; } }
@@ -1215,7 +1217,7 @@ const mapUI = initMap({
 });
 function raceEvents(sock) {
   sock.on('races', list => { for (const s of list) { race.status[s.id] = s; const L = raceLabels[s.id], txt = s.state === 'lobby' ? `LOBBY ${Math.ceil(s.left / 1000)}s  -  ${s.n} racer${s.n === 1 ? '' : 's'}` : s.state === 'idle' ? 'Drive up and press Join' : s.state === 'results' ? 'Race finished' : 'RACE IN PROGRESS'; if (L && L.text !== txt) { L.text = txt; L.draw(txt); } } });
-  sock.on('race:joined', d => { race.id = d.id; race.state = 'lobby'; race.list = []; UI.toast('Joined ' + RACES.find(r => r.id === d.id).name + ` - press ${keyHint('leaveRace')} to leave`, 'orange'); });
+  sock.on('race:joined', d => { toStartLine(d.id); race.id = d.id; race.state = 'lobby'; race.list = []; UI.toast('Joined ' + RACES.find(r => r.id === d.id).name + ` - press ${keyHint('leaveRace')} to leave`, 'orange'); });
   sock.on('race:error', d => UI.toast(d.error, 'orange'));
   sock.on('race:update', d => {
     const wasRun = race.state === 'running'; Object.assign(race, { state: d.state, left: d.left, t: d.t, n: d.n, list: d.list, recvAt: performance.now() }); if (!wasRun && d.state === 'running') race.goUntil = performance.now() + 1300;
@@ -1332,6 +1334,7 @@ const menu = initMenu({
   spots: [...SPOTS.map(([name, x, z]) => ({ name, run: () => teleportTo(name, x, z) })), { name: 'Garage', run: () => teleportGarage() }],
   items: [
     { page: 'game', group: 'Drive', label: () => 'Resume', run: () => {}, main: true },
+    ...RACES.map(r => ({ page: 'game', group: 'Races', label: () => 'Race: ' + r.name + ' (' + (r.length / 1000).toFixed(1) + ' km)', run: () => startRace(r.id), show: () => !race.id && !!net.sock })),
     { page: 'game', group: 'Drive', label: () => 'Leave race', run: () => leaveRace(), show: () => !!race.id },
     { page: 'game', group: 'Drive', label: () => 'Restart race', run: () => restartRace(), show: () => !!race.id && race.list.length <= 1 },
     { page: 'game', group: 'Drive', label: () => 'Reset car on the road', run: () => placeOnRoad(player.st.x, player.st.z), show: () => !race.id },

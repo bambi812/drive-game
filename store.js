@@ -43,8 +43,10 @@ export class Store {
   // accounts
   acc(id) { return this.db.accounts[id] || null; }
   createAccount(profile, googleSub) { const id = crypto.randomBytes(9).toString('hex'); this.db.accounts[id] = { id, ...profile, created: Date.now() }; if (googleSub) this.db.google[googleSub] = id; this.save(); return this.db.accounts[id]; }
+  // a guest who played without saving: the account, its sessions and its name go
+  deleteAccount(id) { const a = this.db.accounts[id]; if (!a || !a.temp || a.kind !== 'guest') return; delete this.db.accounts[id]; for (const [h, s] of Object.entries(this.db.sessions)) if (s.acc === id) delete this.db.sessions[h]; this.save(); }
   byGoogle(sub) { const id = this.db.google[sub]; return id ? this.acc(id) : null; }
-  linkGoogle(a, sub) { this.db.google[sub] = a.id; a.kind = 'google'; this.save(); }          // a guest keeps everything and gains a Google login
+  linkGoogle(a, sub) { this.db.google[sub] = a.id; a.kind = 'google'; delete a.temp; this.save(); }          // a guest keeps everything and gains a Google login
   // sessions: only a hash of the token is stored
   hash(t) { return crypto.createHash('sha256').update(String(t)).digest('hex'); }
   createSession(accId, days = SESSION_DAYS) { const token = crypto.randomBytes(32).toString('hex'); this.db.sessions[this.hash(token)] = { acc: accId, exp: Date.now() + days * DAY }; this.save(); return token; }

@@ -56,8 +56,9 @@ app.post('/api/guest', (req, res) => {
   if (name && isRude(name)) return res.status(400).json({ error: 'Please choose another name' });
   if (name && taken(name, store.all())) return res.status(409).json({ error: 'That name is taken - try another' });
   if (!name) name = uniqueName('Guest' + Math.floor(1000 + Math.random() * 9000), store.all());
-  const a = store.createAccount(newProfile(name, 'guest'));
-  res.json({ token: store.createSession(a.id), profile: publicProfile(a) });
+  const temp = !!req.body?.temp;                                       // a guest who chose to play without saving: the account goes when they leave
+  const a = store.createAccount({ ...newProfile(name, 'guest'), ...(temp ? { temp: true } : {}) });
+  res.json({ token: store.createSession(a.id), profile: publicProfile(a), temp });
 });
 app.post('/api/google', async (req, res) => {
   try {
@@ -145,7 +146,8 @@ io.on('connection', socket => {
   socket.on('teleport', () => { if (!limited('tp:' + acc.id, 20, 60e3)) anticheat.teleport(me, Date.now()); });
   socket.on('race:restart', () => { if (!me.world || limited('restart:' + acc.id, 4, 10000)) return; const r = me.world.races.restart(me, Date.now()); if (r.ok) socket.emit('race:restarted', { id: r.id }); else socket.emit('race:error', { error: r.error }); });
   socket.on('race:leave', () => { if (!me.world || limited('leave:' + acc.id, 15, 10e3)) return; if (me.world.races.leave(me)) socket.emit('race:out', { reason: 'You left the race' }); });
-  socket.on('disconnect', () => { const w = worlds.leave(me); if (w) io.to(w.id).emit('pleave', id); if (sockets.get(acc.id) === socket) sockets.delete(acc.id); store.save(); });
+  socket.on('disconnect', () => { const w = worlds.leave(me); if (w) io.to(w.id).emit('pleave', id); if (sockets.get(acc.id) === socket) sockets.delete(acc.id); store.save();
+    if (acc.temp && acc.kind === 'guest') setTimeout(() => { if (!sockets.has(acc.id)) store.deleteAccount(acc.id); }, 60e3); });
 });
 
 // ---------- per-player road tracking: speed traps + drift zones (computed from server-observed positions, not client claims) ----------
